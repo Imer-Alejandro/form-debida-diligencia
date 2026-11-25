@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { departmentReviewEmail, parseMailRecipients } from "@/lib/mail";
+import {
+  departmentReviewEmail,
+  parseMailRecipients,
+  quarterlyReviewReminderEmail,
+} from "@/lib/mail";
 
 describe("department review notification", () => {
   it("normalizes comma- or semicolon-separated responsible addresses", () => {
@@ -37,5 +41,19 @@ describe("department review notification", () => {
     expect(message.html).not.toContain("<script>");
     expect(message.html).toContain("&lt;Proveedor&gt;");
     expect(message.html).toContain("&lt;script&gt;");
+  });
+
+  it("creates a quarterly review reminder linked to the supplier profile", () => {
+    const message = quarterlyReviewReminderEmail({
+      language: "es",
+      company: "Proveedor Uno",
+      reference: "SB-2026-0010",
+      dueAt: "2026-10-25",
+      link: "https://portal.example/admin/suppliers/123",
+    });
+
+    expect(message.subject).toContain("Proveedor Uno");
+    expect(message.text).toContain("evaluación trimestral");
+    expect(message.html).toContain("/admin/suppliers/123");
   });
 });

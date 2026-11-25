@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useI18n } from "@/lib/i18n";
 import { formatDate } from "@/lib/utils";
+import { formatElapsedDuration } from "@/lib/process-timing";
 import { Badge, Button, Input, Select } from "@/components/ui";
 import {
   statusTone,
@@ -46,6 +47,14 @@ export interface DashboardProps {
   byCountry: [string, number][];
   monthly: { label: string; count: number }[];
   monthlyTimeline?: { label: string; created: number; approved: number }[];
+  processTimings: {
+    supplierAverageSeconds: number | null;
+    supplierWaiting: number;
+    purchasingAverageSeconds: number | null;
+    purchasingWaiting: number;
+    departmentAverageSeconds: number | null;
+    departmentWaiting: number;
+  };
   complianceStats?: {
     rate: number;
     approved: number;
@@ -176,6 +185,7 @@ export function Dashboard({
   byCountry,
   monthly,
   monthlyTimeline,
+  processTimings,
   complianceStats,
   recent,
   allLink,
@@ -388,6 +398,43 @@ export function Dashboard({
           })}
         </div>
       </div>
+
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
+        <h2 className="font-display text-[15px] font-bold text-slate-900">
+          {t("admin.dashboard.processTimingTitle")}
+        </h2>
+        <div className="mt-4 grid gap-3 md:grid-cols-3">
+          {[
+            {
+              label: t("admin.dashboard.supplierResponse"),
+              average: processTimings.supplierAverageSeconds,
+              waiting: processTimings.supplierWaiting,
+            },
+            {
+              label: t("admin.dashboard.purchasingReview"),
+              average: processTimings.purchasingAverageSeconds,
+              waiting: processTimings.purchasingWaiting,
+            },
+            {
+              label: t("admin.dashboard.departmentResponse"),
+              average: processTimings.departmentAverageSeconds,
+              waiting: processTimings.departmentWaiting,
+            },
+          ].map((timing) => (
+            <div key={timing.label} className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+              <p className="text-xs font-semibold text-slate-600">{timing.label}</p>
+              <p className="mt-2 text-lg font-bold tabular-nums text-slate-900">
+                {timing.average === null
+                  ? t("admin.dashboard.noTimingData")
+                  : formatElapsedDuration(timing.average)}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {t("admin.dashboard.averageCompleted")} · {t("admin.dashboard.waiting")}: {timing.waiting}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* Row 1: Timeline Area Chart + Semicircular Compliance Gauge */}
       <div className="grid gap-5 lg:grid-cols-5">

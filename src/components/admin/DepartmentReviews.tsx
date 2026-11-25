@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Button, Select, Textarea } from "@/components/ui";
 import { useDict, useI18n } from "@/lib/i18n";
 import { formatDate } from "@/lib/utils";
+import { elapsedSeconds, formatElapsedDuration } from "@/lib/process-timing";
 import {
   criteriaForDepartment,
   summarizeScores,
@@ -365,6 +366,14 @@ export function DepartmentReviews({
           review.status === "COMPLETED"
             ? getDepartmentSlaCompliance(review.due_at, review.responded_at)
             : null;
+        const responseDuration =
+          now === null && !review.responded_at
+            ? null
+            : elapsedSeconds(
+                review.received_at ?? review.sent_at,
+                review.responded_at,
+                now ?? 0
+              );
         const slaMissed = isOverdue || slaCompliance === "LATE";
         const company =
           review.supplier_registrations?.company_name ?? review.registration_id;
@@ -470,6 +479,10 @@ export function DepartmentReviews({
                       ? `${review.escalation_count} · ${review.last_escalated_at ? formatDate(review.last_escalated_at) : "—"}`
                       : "—"}
                 </dd>
+              </div>
+              <div>
+                <dt className="font-semibold">{t.responseTime}</dt>
+                <dd>{formatElapsedDuration(responseDuration, lang)}</dd>
               </div>
             </dl>
             {(review.status === "IN_REVIEW" ||

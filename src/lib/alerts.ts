@@ -1,6 +1,7 @@
 import "server-only";
 import { getAdminApi, isAdminApiConfigured } from "@/lib/supabase/admin";
 import { makeToken } from "@/lib/ids";
+import { todayInSantoDomingo } from "@/lib/supplier-performance";
 import {
   MailNotConfiguredError,
   departmentSlaEscalationEmail,
@@ -8,6 +9,7 @@ import {
   expirySupplierEmail,
   formReminderEmail,
   isMailConfigured,
+  quarterlyReviewReminderEmail,
   sendMail,
 } from "@/lib/mail";
 
@@ -16,6 +18,7 @@ type SupabaseAdmin = ReturnType<typeof getAdminApi>;
 export type AlertKind =
   | "REGISTRY_EXPIRING"
   | "EXPORTER_CODE_EXPIRING"
+  | "QUARTERLY_EVALUATION_DUE"
   | "FORM_INCOMPLETE";
 
 interface AlertCandidate {
@@ -297,6 +300,105 @@ export async function runAlertEngine(): Promise<AlertSummary> {
   if (candErr) throw candErr;
 
   const candidates = (rawCandidates ?? []) as AlertCandidate[];
+  const currentDate = todayInSantoDomingo();
+  const { data: quarterlyReviewsDue, error: quarterlyReviewsError } = await supabase
+    .from("supplier_registrations")
+    .select("id, company_name, reference_no, language, performance_review_due_at")
+    .in("status", ["APROBADO", "APROBADO_CONDICIONES"])
+    .not("performance_review_due_at", "is", null)
+    .lte("performance_review_due_at", currentDate)
+    .order("performance_review_due_at", { ascending: true })
+    .limit(500);
+  if (quarterlyReviewsError) {
+    throw new Error(
+      `quarterly_review_candidates_query_failed: ${quarterlyReviewsError.message}`
+    );
+  }
+  for (const row of quarterlyReviewsDue ?? []) {
+    if (!row.performance_review_due_at) continue;
+    candidates.push({
+      kind: "QUARTERLY_EVALUATION_DUE",
+      audience: "PURCHASING",
+      registration_id: row.id,
+      invitation_id: null,
+      recipient: null,
+      language: row.language === "en" ? "en" : "es",
+      company: row.company_name,
+      reference: row.reference_no,
+      date: row.performance_review_due_at,
+      days: 0,
+      due_at: row.performance_review_due_at,
+      dedupe_key: `QUARTERLY_EVALUATION_DUE:PURCHASING:${row.id}:${row.performance_review_due_at}`,
+    });
+  }
+
+  const { data: renewalRows, error: renewalError } = await supabase
+    .from("supplier_registrations")
+    .select("id, invitation_id, invitation_token, language, company_name, reference_no, data")
+    .eq("status", "SOLICITUD_CAMBIOS");
+  if (renewalError) {
+    throw new Error(`renewal_candidates_query_failed: ${renewalError.message}`);
+  }
+  const renewalTokens = [
+    ...new Set((renewalRows ?? []).map((row) => row.invitation_token).filter(Boolean)),
+  ];
+  const { data: renewalInvitations, error: renewalInvitationError } = renewalTokens.length
+    ? await supabase
+        .from("invitations")
+        .select("token, supplier_email")
+        .in("token", renewalTokens)
+    : { data: [], error: null };
+  if (renewalInvitationError) {
+    throw new Error(
+      `renewal_recipients_query_failed: ${renewalInvitationError.message}`
+    );
+  }
+  const renewalRecipients = new Map(
+    (renewalInvitations ?? []).map((invitation) => [invitation.token, invitation.supplier_email])
+  );
+  const today = new Date();
+  const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  for (const row of renewalRows ?? []) {
+    const data = row.data as {
+      section1?: { registryExpiry?: string; exporterCodeExpiry?: string };
+    } | null;
+    const fields = [
+      { kind: "REGISTRY_EXPIRING" as const, date: data?.section1?.registryExpiry },
+      { kind: "EXPORTER_CODE_EXPIRING" as const, date: data?.section1?.exporterCodeExpiry },
+    ];
+    for (const field of fields) {
+      if (!field.date || !/^\d{4}-\d{2}-\d{2}$/.test(field.date)) continue;
+      const expiry = Date.parse(`${field.date}T00:00:00.000Z`);
+      if (!Number.isFinite(expiry)) continue;
+      const daysUntil = Math.round((expiry - todayUtc) / 86400000);
+      if (!expiryDays().includes(daysUntil)) continue;
+      const base = {
+        kind: field.kind,
+        registration_id: row.id,
+        invitation_id: row.invitation_id,
+        language: row.language === "en" ? "en" as const : "es" as const,
+        company: row.company_name,
+        reference: row.reference_no,
+        date: field.date,
+        days: daysUntil,
+        due_at: field.date,
+      };
+      candidates.push(
+        {
+          ...base,
+          audience: "SUPPLIER",
+          recipient: renewalRecipients.get(row.invitation_token) ?? null,
+          dedupe_key: `${field.kind}:SUPPLIER:${row.id}:${field.date}:${daysUntil}`,
+        },
+        {
+          ...base,
+          audience: "PURCHASING",
+          recipient: null,
+          dedupe_key: `${field.kind}:PURCHASING:${row.id}:${field.date}:${daysUntil}`,
+        }
+      );
+    }
+  }
   summary.candidates = candidates.length;
 
   // 2) Enqueue the ones we have not created yet.
@@ -378,17 +480,28 @@ export async function runAlertEngine(): Promise<AlertSummary> {
         continue;
       }
       to = summary.purchasingRecipients.join(", ");
-      message = expiryInternalEmail({
-        company,
-        reference,
-        kind,
-        date,
-        days,
-        link: alert.registration_id
-          ? `${appBaseUrl()}/admin/suppliers/${alert.registration_id}`
-          : undefined,
-        appName: appName(language),
-      });
+      message =
+        alert.kind === "QUARTERLY_EVALUATION_DUE"
+          ? quarterlyReviewReminderEmail({
+              language,
+              company,
+              reference,
+              dueAt: date,
+              link: alert.registration_id
+                ? `${appBaseUrl()}/admin/suppliers/${alert.registration_id}`
+                : undefined,
+            })
+          : expiryInternalEmail({
+              company,
+              reference,
+              kind,
+              date,
+              days,
+              link: alert.registration_id
+                ? `${appBaseUrl()}/admin/suppliers/${alert.registration_id}`
+                : undefined,
+              appName: appName(language),
+            });
     } else if (alert.kind === "FORM_INCOMPLETE") {
       if (!alert.recipient) {
         await supabase

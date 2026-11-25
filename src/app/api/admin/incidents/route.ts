@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/supabase/auth";
 import { hasAnyRole, SUPPLIER_MANAGEMENT_ROLES } from "@/lib/access";
 import { normalizeIncidentStatus, validateIncidentFollowUp } from "@/lib/process";
+import { todayInSantoDomingo } from "@/lib/supplier-performance";
 
 export async function POST(req: Request) {
   const { supabase, user, role } = await getAdminSession();
@@ -20,7 +21,7 @@ export async function POST(req: Request) {
 
   const { data: current, error: readErr } = await supabase
     .from("supplier_incidents")
-    .select("id, registration_id, status")
+    .select("id, registration_id, status, internal_decision")
     .eq("id", body.id)
     .maybeSingle();
 
@@ -38,12 +39,26 @@ export async function POST(req: Request) {
   }
 
   const n = check.normalized;
+  const internalDecision =
+    n.status === "CERRADA"
+      ? "CLOSE"
+      : n.recommended_action === "SUSPENDER"
+        ? "SUSPEND"
+        : n.recommended_action === "DESHOMOLOGAR"
+          ? "DISABLE"
+          : n.recommended_action === "CORREGIR"
+            ? "ACTION_PLAN"
+            : current.internal_decision ?? "KEEP_OPEN";
+  const closedDate = n.status === "CERRADA" ? todayInSantoDomingo() : null;
   const { error } = await supabase
     .from("supplier_incidents")
     .update({
       status: n.status,
       recommended_action: n.recommended_action,
       resolution_notes: n.resolution_notes,
+      internal_decision: internalDecision,
+      closed_date: closedDate,
+      closing_comments: n.resolution_notes,
       resolved_at: n.status === "CERRADA" ? new Date().toISOString() : null,
     })
     .eq("id", body.id);
@@ -59,6 +74,7 @@ export async function POST(req: Request) {
       incident_id: body.id,
       status: n.status,
       action: n.recommended_action,
+      internal_decision: internalDecision,
     },
   });
 

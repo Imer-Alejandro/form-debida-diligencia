@@ -8,6 +8,7 @@ import {
   type StatPoint,
 } from "@/components/admin/Dashboard";
 import { ALL_RISKS, ALL_STATUSES, COUNTRIES, PROVIDER_TYPES } from "@/components/admin/tones";
+import { averageSeconds, elapsedSeconds } from "@/lib/process-timing";
 
 export const dynamic = "force-dynamic";
 
@@ -54,13 +55,14 @@ export default async function AdminDashboardPage({
     | "country"
     | "created_at"
     | "submitted_at"
+    | "invitation_token"
   >[] = [];
 
   if (!invalidDateRange) {
     let registrationsQuery = supabase
       .from("supplier_registrations")
       .select(
-        "id, reference_no, company_name, commercial_name, provider_type, status, risk_level, country, created_at, submitted_at"
+        "id, reference_no, company_name, commercial_name, provider_type, status, risk_level, country, created_at, submitted_at, invitation_token"
       )
       .order("created_at", { ascending: false })
       .limit(500);
@@ -148,6 +150,95 @@ export default async function AdminDashboardPage({
     rejected: byStatus.RECHAZADO ?? 0,
   };
 
+  const registrationIds = regs.map((registration) => registration.id);
+  const invitationTokens = [
+    ...new Set(regs.map((registration) => registration.invitation_token).filter(Boolean)),
+  ];
+  const [invitationResult, evaluationResult, departmentResult] = await Promise.all([
+    invitationTokens.length
+      ? supabase
+          .from("invitations")
+          .select("token, created_at")
+          .in("token", invitationTokens)
+      : Promise.resolve({ data: [], error: null }),
+    registrationIds.length
+      ? supabase
+          .from("supplier_evaluations")
+          .select("registration_id, outcome, created_at")
+          .in("registration_id", registrationIds)
+      : Promise.resolve({ data: [], error: null }),
+    registrationIds.length
+      ? supabase
+          .from("department_reviews")
+          .select("registration_id, status, sent_at, received_at, responded_at")
+          .eq("required", true)
+          .in("registration_id", registrationIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (invitationResult.error) {
+    console.error("Could not load invitation start times:", invitationResult.error.message);
+  }
+  if (evaluationResult.error) {
+    console.error("Could not load purchasing evaluation times:", evaluationResult.error.message);
+  }
+  if (departmentResult.error) {
+    console.error("Could not load department response times:", departmentResult.error.message);
+  }
+
+  const invitationStarts = new Map(
+    (invitationResult.data ?? []).map((invitation) => [invitation.token, invitation.created_at])
+  );
+  const finalOutcomes = new Set(["APROBADO", "APROBADO_CONDICIONES", "RECHAZADO"]);
+  const finalEvaluationTimes = new Map<string, string>();
+  for (const evaluation of evaluationResult.data ?? []) {
+    const registration = regs.find((item) => item.id === evaluation.registration_id);
+    if (
+      !registration?.submitted_at ||
+      !finalOutcomes.has(evaluation.outcome) ||
+      Date.parse(evaluation.created_at) < Date.parse(registration.submitted_at)
+    ) {
+      continue;
+    }
+    const current = finalEvaluationTimes.get(evaluation.registration_id);
+    if (!current || Date.parse(evaluation.created_at) < Date.parse(current)) {
+      finalEvaluationTimes.set(evaluation.registration_id, evaluation.created_at);
+    }
+  }
+  const supplierDurations = regs.flatMap((registration) => {
+    if (!registration.submitted_at) return [];
+    const seconds = elapsedSeconds(
+      invitationStarts.get(registration.invitation_token),
+      registration.submitted_at
+    );
+    return seconds === null ? [] : [seconds];
+  });
+  const purchasingDurations = regs.flatMap((registration) => {
+    if (!registration.submitted_at) return [];
+    const completedAt = finalEvaluationTimes.get(registration.id);
+    const seconds = elapsedSeconds(registration.submitted_at, completedAt);
+    return seconds === null || !completedAt ? [] : [seconds];
+  });
+  const departmentRows = departmentResult.data ?? [];
+  const departmentDurations = departmentRows.flatMap((review) => {
+    if (review.status !== "COMPLETED" || !review.responded_at) return [];
+    const seconds = elapsedSeconds(review.received_at ?? review.sent_at, review.responded_at);
+    return seconds === null ? [] : [seconds];
+  });
+  const processTimings = {
+    supplierAverageSeconds: averageSeconds(supplierDurations),
+    supplierWaiting: regs.filter((registration) =>
+      ["BORRADOR", "SOLICITUD_CAMBIOS"].includes(registration.status)
+    ).length,
+    purchasingAverageSeconds: averageSeconds(purchasingDurations),
+    purchasingWaiting: regs.filter((registration) =>
+      ["PENDIENTE", "EN_REVISION"].includes(registration.status)
+    ).length,
+    departmentAverageSeconds: averageSeconds(departmentDurations),
+    departmentWaiting: departmentRows.filter(
+      (review) => !["COMPLETED", "CANCELLED"].includes(review.status)
+    ).length,
+  };
+
   const recent = regs.slice(0, 8).map((r) => ({
     id: r.id,
     name: r.commercial_name || r.company_name || "—",
@@ -182,6 +273,7 @@ export default async function AdminDashboardPage({
       byType={Object.entries(byType).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))}
       monthly={monthly}
       monthlyTimeline={monthlyTimeline}
+      processTimings={processTimings}
       complianceStats={complianceStats}
       recent={recent}
       allLink={

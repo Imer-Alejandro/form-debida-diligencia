@@ -106,6 +106,9 @@ create table if not exists public.supplier_registrations (
   updated_at timestamptz not null default now()
 );
 
+alter table public.supplier_registrations
+  add column if not exists performance_review_due_at date;
+
 alter table public.supplier_registrations enable row level security;
 
 -- Suppliers never touch this table directly: they go through the
@@ -446,7 +449,7 @@ create trigger trg_app_config_updated
 -- ---------------------------------------------------------------------
 create table if not exists public.supplier_alerts (
   id bigint generated always as identity primary key,
-  kind text not null,                            -- REGISTRY_EXPIRING | EXPORTER_CODE_EXPIRING | FORM_INCOMPLETE
+  kind text not null,                            -- REGISTRY_EXPIRING | EXPORTER_CODE_EXPIRING | QUARTERLY_EVALUATION_DUE | FORM_INCOMPLETE
   channel text not null default 'EMAIL',         -- EMAIL | WHATSAPP (future)
   audience text not null default 'SUPPLIER',     -- SUPPLIER | PURCHASING
   registration_id uuid references public.supplier_registrations(id) on delete cascade,
@@ -686,6 +689,86 @@ create policy "service evaluations are admin readable"
   on public.service_evaluations for select
   using (auth.role() = 'authenticated');
 
+create table if not exists public.supplier_performance_reviews (
+  id uuid primary key default gen_random_uuid(),
+  registration_id uuid not null references public.supplier_registrations(id) on delete cascade,
+  review_type text not null check (review_type in ('FIRST_SERVICE', 'QUARTERLY')),
+  area text,
+  product_service text,
+  purchase_order_no text,
+  service_date date,
+  amount numeric(14,2),
+  period_start date,
+  period_end date,
+  order_count int,
+  total_amount numeric(14,2),
+  areas text[] not null default '{}',
+  weighted_score numeric(5,2),
+  classification text,
+  decision text not null,
+  evaluated_by text not null,
+  reviewed_by text,
+  evaluated_at date not null,
+  payload jsonb not null default '{}'::jsonb,
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  next_review_due_at date
+);
+
+create index if not exists supplier_performance_reviews_registration_idx
+  on public.supplier_performance_reviews (registration_id, evaluated_at desc);
+create unique index if not exists supplier_performance_first_service_unique_idx
+  on public.supplier_performance_reviews (registration_id)
+  where review_type = 'FIRST_SERVICE';
+create unique index if not exists supplier_performance_quarterly_period_unique_idx
+  on public.supplier_performance_reviews (registration_id, period_start, period_end)
+  where review_type = 'QUARTERLY';
+
+alter table public.supplier_performance_reviews enable row level security;
+
+drop policy if exists "supplier performance reviews are admin readable"
+  on public.supplier_performance_reviews;
+create policy "supplier performance reviews are admin readable"
+  on public.supplier_performance_reviews for select
+  using (auth.role() = 'authenticated');
+
+drop policy if exists "supplier performance reviews are admin insertable"
+  on public.supplier_performance_reviews;
+create policy "supplier performance reviews are admin insertable"
+  on public.supplier_performance_reviews for insert
+  with check (auth.role() = 'authenticated');
+
+create or replace function public.set_supplier_performance_review_due()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.review_type = 'FIRST_SERVICE' and new.decision = 'RECURRENT' then
+    new.next_review_due_at := (coalesce(new.service_date, new.evaluated_at) + interval '3 months')::date;
+  elsif new.review_type = 'QUARTERLY'
+    and new.decision in ('MAINTAIN_APPROVED', 'MAINTAIN_FOLLOW_UP', 'ACTION_PLAN', 'REDUCE_VOLUME') then
+    new.next_review_due_at := (new.period_end + interval '3 months')::date;
+  else
+    new.next_review_due_at := null;
+  end if;
+
+  update public.supplier_registrations
+     set performance_review_due_at = new.next_review_due_at,
+         updated_at = now()
+   where id = new.registration_id;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_supplier_performance_review_due
+  on public.supplier_performance_reviews;
+create trigger trg_supplier_performance_review_due
+  before insert on public.supplier_performance_reviews
+  for each row execute function public.set_supplier_performance_review_due();
+
 create table if not exists public.supplier_incidents (
   id uuid primary key default gen_random_uuid(),
   registration_id uuid not null references public.supplier_registrations(id) on delete cascade,
@@ -706,6 +789,32 @@ create table if not exists public.supplier_incidents (
   updated_at timestamptz not null default now()
 );
 
+alter table public.supplier_incidents
+  add column if not exists report_date date,
+  add column if not exists related_order text,
+  add column if not exists product_service text,
+  add column if not exists agreed_condition text,
+  add column if not exists identified_breach text,
+  add column if not exists evidence_types text[] not null default '{}',
+  add column if not exists evidence_other text,
+  add column if not exists impact_level text,
+  add column if not exists consequences text[] not null default '{}',
+  add column if not exists consequence_other text,
+  add column if not exists estimated_impact numeric(14,2),
+  add column if not exists estimated_impact_currency text,
+  add column if not exists supplier_notified boolean,
+  add column if not exists supplier_notified_at date,
+  add column if not exists supplier_response text,
+  add column if not exists responsibility_status text,
+  add column if not exists corrective_action text,
+  add column if not exists commitment_date date,
+  add column if not exists solution_status text,
+  add column if not exists internal_decision text,
+  add column if not exists follow_up_responsible text,
+  add column if not exists follow_up_due date,
+  add column if not exists closed_date date,
+  add column if not exists closing_comments text;
+
 create index if not exists supplier_incidents_registration_idx
   on public.supplier_incidents (registration_id, created_at desc);
 
@@ -715,6 +824,11 @@ drop policy if exists "supplier incidents are admin readable" on public.supplier
 create policy "supplier incidents are admin readable"
   on public.supplier_incidents for select
   using (auth.role() = 'authenticated');
+
+drop policy if exists "supplier incidents are admin insertable" on public.supplier_incidents;
+create policy "supplier incidents are admin insertable"
+  on public.supplier_incidents for insert
+  with check (auth.role() = 'authenticated');
 
 drop policy if exists "supplier incidents are admin editable" on public.supplier_incidents;
 create policy "supplier incidents are admin editable"

@@ -319,7 +319,7 @@ export function expiryInternalEmail(args: { company: string; reference?: string 
   const date = formatDate(args.date, "es");
   const title = `Vencimiento próximo: ${args.company}`;
   const intro = `El ${what} de ${args.company}${args.reference ? ` (${args.reference})` : ""} vence en ${args.days} día(s), el ${date}.`;
-  const body = `<p style="margin:0;font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#444444">Se ha enviado un aviso automático al proveedor para que actualice su registro. Dé seguimiento a la actualización.</p>`;
+  const body = `<p style="margin:0;font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#444444">El sistema generó un recordatorio para que el proveedor actualice su documento. Verifique la entrega y dé seguimiento a la actualización.</p>`;
   return {
     to: "",
     subject: title,
@@ -330,7 +330,45 @@ export function expiryInternalEmail(args: { company: string; reference?: string 
       cta: args.link ? { label: "Ver proveedor", link: args.link } : undefined,
       footer: "Notificación automática del sistema de debida diligencia.",
     }),
-    text: `${intro}\n\nSe ha enviado un aviso automático al proveedor para que actualice su registro.${args.link ? `\n\n${args.link}` : ""}`,
+    text: `${intro}\n\nEl sistema generó un recordatorio para que el proveedor actualice su documento. Verifique la entrega y dé seguimiento a la actualización.${args.link ? `\n\n${args.link}` : ""}`,
+  };
+}
+
+/** Quarterly performance-review reminder for the Purchasing team. */
+export function quarterlyReviewReminderEmail(args: {
+  language: "es" | "en";
+  company: string;
+  reference?: string | null;
+  dueAt: string;
+  link?: string;
+}): MailMessage {
+  const isEs = args.language === "es";
+  const date = formatDate(args.dueAt, args.language);
+  const subject = isEs
+    ? `Evaluación trimestral pendiente: ${args.company}`
+    : `Quarterly review due: ${args.company}`;
+  const intro = isEs
+    ? `Corresponde evaluar al proveedor ${args.company}${args.reference ? ` (${args.reference})` : ""}. La fecha programada fue ${date}.`
+    : `The quarterly review is due for ${args.company}${args.reference ? ` (${args.reference})` : ""}. The scheduled date was ${date}.`;
+  const body = isEs
+    ? '<p style="margin:0;font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#444444">Complete la evaluación trimestral de desempeño y registre el resultado en el perfil del proveedor.</p>'
+    : '<p style="margin:0;font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#444444">Complete the supplier performance review and record the result in the supplier profile.</p>';
+  const action = isEs
+    ? "Complete la evaluación trimestral de desempeño y registre el resultado en el perfil del proveedor."
+    : "Complete the quarterly performance review and record the result in the supplier profile.";
+  return {
+    to: "",
+    subject,
+    html: alertShell({
+      appName: "Formulario de Debida Diligencia",
+      intro,
+      body,
+      cta: args.link
+        ? { label: isEs ? "Abrir perfil del proveedor" : "Open supplier profile", link: args.link }
+        : undefined,
+      footer: isEs ? "Recordatorio automático para el equipo de Compras." : "Automatic reminder for the Purchasing team.",
+    }),
+    text: `${intro}\n\n${action}${args.link ? `\n\n${args.link}` : ""}`,
   };
 }
 

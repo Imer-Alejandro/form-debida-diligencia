@@ -30,6 +30,7 @@ import { SignaturePad } from "./SignaturePad";
 import { DocumentsStep } from "./DocumentsStep";
 import { ReviewStep } from "./ReviewStep";
 import { uploadDocument } from "@/lib/upload-client";
+import { validateSupplierData } from "@/lib/supplier-validation";
 
 const TITLE_STEPS = [
   "wizard.steps.0",
@@ -77,6 +78,21 @@ function normalizeContacts(initial: SupplierData | null): SupplierData["section2
   };
 }
 
+function normalizeReferences(initial: SupplierData | null): SupplierData["section7"] {
+  const references = (initial?.section7?.references ?? []).map((reference) => ({
+    client: reference.client ?? "",
+    contact: reference.contact ?? "",
+    phoneEmail: reference.phoneEmail ?? "",
+    product: reference.product ?? "",
+  }));
+  return {
+    references: [
+      ...references,
+      ...emptyData().section7.references.slice(references.length, 2),
+    ],
+  };
+}
+
 function initData(initial: SupplierData | null, editable: boolean): SupplierData {
   const base = emptyData();
   const withDefaultDate = (
@@ -94,7 +110,7 @@ function initData(initial: SupplierData | null, editable: boolean): SupplierData
       section4: { ...base.section4, ...initial.section4 },
       section5: { ...base.section5, ...initial.section5 },
       section6: { ...base.section6, ...initial.section6 },
-      section7: { ...base.section7, ...initial.section7 },
+      section7: normalizeReferences(initial),
       section8: { ...base.section8, ...initial.section8 },
       section9: {
         documents: hasDocs
@@ -251,37 +267,40 @@ export function SupplierWizard({
   const validateStep = useCallback(
     (idx: number): Record<string, string> => {
       const errs: Record<string, string> = {};
-      if (idx === 0) {
-        if (!data.section1.providerType) errs["s1.providerType"] = t("validation.requiredField");
-        if (!data.section1.legalName.trim()) errs["s1.legalName"] = t("validation.requiredField");
-        if (!data.section1.taxId.trim()) errs["s1.taxId"] = t("validation.requiredField");
-        if (data.section1.providerType === "juridica" && !data.section1.registryNo.trim()) {
-          errs["s1.registryNo"] = t("validation.requiredField");
+      const sectionName = `section${idx + 1}`;
+      const issues = validateSupplierData(data).filter((issue) =>
+        issue.path.startsWith(`${sectionName}.`)
+      );
+      if (issues.length > 0) errs._step = t("validation.fillRequired");
+
+      for (const issue of issues) {
+        const message =
+          issue.code === "minimum_references"
+            ? t("validation.minimumReferences")
+            : issue.code === "invalid_email"
+              ? t("validation.invalidEmail")
+              : t("validation.requiredField");
+        if (issue.path === "section1.providerType") errs["s1.providerType"] = message;
+        if (issue.path === "section1.legalName") errs["s1.legalName"] = message;
+        if (issue.path === "section1.taxId") errs["s1.taxId"] = message;
+        if (issue.path === "section1.registryNo") errs["s1.registryNo"] = message;
+        if (issue.path === "section1.nationality") errs["s1.nationality"] = message;
+        if (issue.path === "section7.references") errs["s7.references"] = message;
+        if (issue.path === "section9.documents") {
+          const required = requiredDocumentRefs({
+            providerType: data.section1.providerType,
+            nationality: data.section1.nationality,
+            isContractor: data.section1.isContractor,
+          });
+          const missing = required.filter(
+            (ref) => !data.section9.documents.find((document) => document.ref === ref)?.checked
+          );
+          errs.s9 = t("validation.documentsRequired", { refs: missing.join(", ") });
         }
-        if (!data.section1.nationality) errs["s1.nationality"] = t("validation.requiredField");
-      }
-      if (idx === 8) {
-        const required = requiredDocumentRefs({
-          providerType: data.section1.providerType,
-          nationality: data.section1.nationality,
-          isContractor: data.section1.isContractor,
-        });
-        const missing = required.filter(
-          (ref) => !data.section9.documents.find((d) => d.ref === ref)?.checked
-        );
-        if (missing.length > 0) {
-          errs["s9"] = t("validation.documentsRequired", { refs: missing.join(", ") });
-        }
-      }
-      if (idx === 9) {
-        if (data.section10.authorizations.length < 4) {
-          errs["s10"] = t("validation.acceptAuth");
-        }
-      }
-      if (idx === 10) {
-        if (!data.section11.signerName.trim()) errs["s11.signerName"] = t("validation.requiredField");
-        if (!data.section11.signatureDataUrl) errs["s11.signature"] = t("validation.signRequired");
-        if (!data.section11.signatureConsent) errs["s11.consent"] = t("validation.mustAgree");
+        if (issue.path === "section10.authorizations") errs.s10 = t("validation.acceptAuth");
+        if (issue.path === "section11.signerName") errs["s11.signerName"] = message;
+        if (issue.path === "section11.signatureDataUrl") errs["s11.signature"] = t("validation.signRequired");
+        if (issue.path === "section11.signatureConsent") errs["s11.consent"] = t("validation.mustAgree");
       }
       return errs;
     },
@@ -426,19 +445,17 @@ export function SupplierWizard({
   };
 
   const submit = async () => {
-    let invalid = false;
-    for (const idx of [0, 8, 9, 10]) {
+    let invalidStep = -1;
+    for (let idx = 0; idx < TOTAL_STEPS; idx++) {
       const errs = validateStep(idx);
-      for (const k of Object.keys(errs)) {
-        if (errs[k]) {
-          setErrors(errs);
-          setStep(idx);
-          invalid = true;
-          break;
-        }
+      if (Object.keys(errs).length > 0) {
+        invalidStep = idx;
+        setErrors(errs);
+        setStep(idx);
+        break;
       }
     }
-    if (invalid) {
+    if (invalidStep >= 0) {
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
@@ -661,6 +678,11 @@ export function SupplierWizard({
 
         <div className="min-w-0">
           <div className="rounded-3xl border border-navy-800/10 bg-white p-5 shadow-[0_6px_24px_rgba(10,28,49,0.08)] sm:p-10">
+            {errors._step && (
+              <p role="alert" className="mb-4 rounded-xl border border-danger/20 bg-danger/5 px-4 py-3 text-[13px] text-danger">
+                {errors._step}
+              </p>
+            )}
             {errors["s9"] && step === 8 && (
               <p className="mb-4 rounded-xl border border-danger/20 bg-danger/5 px-4 py-3 text-[13px] text-danger">
                 {errors["s9"]}

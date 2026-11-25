@@ -78,6 +78,7 @@ export interface SupplierData {
     taxId: string;
     registryNo: string;
     registryExpiry: string;
+    exporterCode: string;
     exporterCodeExpiry: string;
     foundedDate: string;
     nationality: string;
@@ -166,6 +167,7 @@ export function emptyData(): SupplierData {
       taxId: "",
       registryNo: "",
       registryExpiry: "",
+      exporterCode: "",
       exporterCodeExpiry: "",
       foundedDate: "",
       nationality: "",
@@ -219,7 +221,12 @@ export function emptyData(): SupplierData {
       warrantyPolicy: "",
       brands: "",
     },
-    section7: { references: [{ client: "", contact: "", phoneEmail: "", product: "" }] },
+    section7: {
+      references: [
+        { client: "", contact: "", phoneEmail: "", product: "" },
+        { client: "", contact: "", phoneEmail: "", product: "" },
+      ],
+    },
     section8: {
       compliance: Array.from({ length: 6 }, (_, i) => ({
         id: i + 1,

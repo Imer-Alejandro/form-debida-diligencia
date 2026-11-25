@@ -4,12 +4,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Button,
   Checkbox,
-  Field,
+  Field as BaseField,
   Input,
   Select,
   Textarea,
   Card,
 } from "@/components/ui";
+import type { ComponentProps } from "react";
 import { useDict, useI18n } from "@/lib/i18n";
 import {
   DELIVERY_TIME_OPTIONS,
@@ -42,6 +43,13 @@ export interface WarrantyAttachmentProps {
   onRemove: (doc: DocumentRow) => Promise<boolean>;
 }
 
+function Field({
+  required = true,
+  ...props
+}: ComponentProps<typeof BaseField>) {
+  return <BaseField {...props} required={required} />;
+}
+
 const WARRANTY_ACCEPT =
   ".pdf,.png,.jpg,.jpeg,.gif,.webp,.doc,.docx,.odt,.xls,.xlsx,.ods,.csv,.ppt,.pptx,.txt,.rtf,.zip";
 
@@ -51,11 +59,13 @@ function Row({ children, className }: { children: ReactNode; className?: string 
 
 function ChoiceGrid({
   options,
+  optionLabels = {},
   selected,
   multiple = false,
   onToggle,
 }: {
   options: string[];
+  optionLabels?: Record<string, string>;
   selected: string[];
   multiple?: boolean;
   onToggle: (v: string) => void;
@@ -82,7 +92,7 @@ function ChoiceGrid({
                 : "border-navy-800/20 bg-white hover:border-navy-800/60 hover:text-navy-800"
             )}
           >
-            {opt}
+            {optionLabels[opt] ?? opt}
           </button>
         );
       })}
@@ -194,6 +204,7 @@ function CountryCombobox({
 // ---------------------------------------------------------------------------
 export function Section1({ data, set, errors }: SectionProps) {
   const { t, lang } = useI18n();
+  const s1 = useDict().s1;
   const put = (k: keyof SupplierData["section1"], v: string) =>
     set((d) => ({ ...d, section1: { ...d.section1, [k]: v } }));
   const country = data.section1.nationality ?? "";
@@ -234,6 +245,7 @@ export function Section1({ data, set, errors }: SectionProps) {
           multiple={false}
           selected={data.section1.providerType ? [data.section1.providerType] : []}
           options={["juridica", "fisica"]}
+          optionLabels={{ juridica: s1.pTypes.juridica, fisica: s1.pTypes.fisica }}
           onToggle={(v) => put("providerType", v)}
         />
         {errors["s1.providerType"] && (
@@ -242,7 +254,7 @@ export function Section1({ data, set, errors }: SectionProps) {
       </div>
       <div>
         <span className="mb-1.5 block text-[13px] font-medium text-ink">
-          {t("s1.isContractor")}
+          {t("s1.isContractor")} <span className="text-danger">*</span>
         </span>
         <YesNoOptions
           options={[
@@ -269,20 +281,25 @@ export function Section1({ data, set, errors }: SectionProps) {
           <Input value={data.section1.taxId} onChange={(e) => put("taxId", e.target.value)} />
         </Field>
       </Row>
-      <Field
-        label={t("s1.registryNo")}
-        required={data.section1.providerType === "juridica"}
-        error={errors["s1.registryNo"]}
-      >
-        <Input value={data.section1.registryNo} onChange={(e) => put("registryNo", e.target.value)} />
-      </Field>
+      {data.section1.providerType === "juridica" && (
+        <Row className="sm:items-end">
+          <Field label={t("s1.registryNo")} error={errors["s1.registryNo"]}>
+            <Input value={data.section1.registryNo} onChange={(e) => put("registryNo", e.target.value)} />
+          </Field>
+          <Field label={t("s1.registryExpiry")}>
+            <Input type="date" value={data.section1.registryExpiry} onChange={(e) => put("registryExpiry", e.target.value)} />
+          </Field>
+        </Row>
+      )}
       <Row className="sm:grid-cols-2 sm:items-end">
-        <Field label={t("s1.registryExpiry")}>
-          <Input type="date" value={data.section1.registryExpiry} onChange={(e) => put("registryExpiry", e.target.value)} />
+        <Field label={t("s1.exporterCode")} hint={t("s1.exporterCodeHint")}>
+          <Input value={data.section1.exporterCode} onChange={(e) => put("exporterCode", e.target.value)} />
         </Field>
-        <Field label={t("s1.exporterCodeExpiry")}>
-          <Input type="date" value={data.section1.exporterCodeExpiry} onChange={(e) => put("exporterCodeExpiry", e.target.value)} />
-        </Field>
+        {data.section1.exporterCode.trim() && (
+          <Field label={t("s1.exporterCodeExpiry")}>
+            <Input type="date" value={data.section1.exporterCodeExpiry} onChange={(e) => put("exporterCodeExpiry", e.target.value)} />
+          </Field>
+        )}
       </Row>
       <div>
         <label htmlFor="supplier-country" className="mb-1.5 block text-[13px] font-medium text-slate-700">
@@ -405,13 +422,15 @@ export function Section2({ data, set }: SectionProps) {
             )}
           </div>
           <div className="space-y-4">
-            <Select value={c.role} onChange={(e) => update(i, "role", e.target.value)}>
-              {CONTACT_ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {roleLabels[r]}
-                </option>
-              ))}
-            </Select>
+            <Field label={s2.role}>
+              <Select value={c.role} onChange={(e) => update(i, "role", e.target.value)}>
+                {CONTACT_ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {roleLabels[r]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
             <Row>
               <Field label={t("s2.name")}>
                 <Input value={c.name} onChange={(e) => update(i, "name", e.target.value)} />
@@ -462,19 +481,23 @@ export function Section3({ data, set }: SectionProps) {
 
   return (
     <div className="space-y-5">
-      <Row>
-        <Field label={s3.legalRepName}>
-          <Input value={data.section3.legalRepName} onChange={(e) => put("legalRepName", e.target.value)} />
-        </Field>
-        <Field label={s3.legalRepId}>
-          <Input value={data.section3.legalRepId} onChange={(e) => put("legalRepId", e.target.value)} />
-        </Field>
-      </Row>
-      <Field label={s3.shareholders}>
-        <Textarea rows={3} value={data.section3.shareholders} onChange={(e) => put("shareholders", e.target.value)} />
-      </Field>
+      {data.section1.providerType === "juridica" && (
+        <>
+          <Row>
+            <Field label={s3.legalRepName}>
+              <Input value={data.section3.legalRepName} onChange={(e) => put("legalRepName", e.target.value)} />
+            </Field>
+            <Field label={s3.legalRepId}>
+              <Input value={data.section3.legalRepId} onChange={(e) => put("legalRepId", e.target.value)} />
+            </Field>
+          </Row>
+          <Field label={s3.shareholders}>
+            <Textarea rows={3} value={data.section3.shareholders} onChange={(e) => put("shareholders", e.target.value)} />
+          </Field>
+        </>
+      )}
       <div className="rounded-2xl border border-navy-800/10 bg-bone-50 p-4 sm:p-5">
-        <p className="mb-3 text-sm font-medium text-ink">{s3.pep}</p>
+        <p className="mb-3 text-sm font-medium text-ink">{s3.pep} <span className="text-danger">*</span></p>
         <YesNoOptions options={yesNo(data.section3.pep)} onChange={onPeP} />
         {data.section3.pep === "si" && (
           <Field label={s3.pepDetail} className="mt-4">
@@ -483,7 +506,7 @@ export function Section3({ data, set }: SectionProps) {
         )}
       </div>
       <div className="rounded-2xl border border-navy-800/10 bg-bone-50 p-4 sm:p-5">
-        <p className="mb-3 text-sm font-medium text-ink">{s3.relatedToSbc}</p>
+        <p className="mb-3 text-sm font-medium text-ink">{s3.relatedToSbc} <span className="text-danger">*</span></p>
         <YesNoOptions options={yesNo(data.section3.relatedToSbc)} onChange={onRelated} />
         {data.section3.relatedToSbc === "si" && (
           <Field label={s3.relatedToSbcDetail} className="mt-4">
@@ -547,16 +570,16 @@ export function Section4({ data, set }: SectionProps) {
   return (
     <div className="space-y-5">
       <div>
-        <span className="mb-2 block text-[13px] font-medium text-ink">{s4.taxReceipts}</span>
+        <span className="mb-2 block text-[13px] font-medium text-ink">
+          {s4.taxReceipts} <span className="text-danger">*</span>
+        </span>
         <ChoiceGrid
           multiple
           options={["ncf", "ecf", "na"]}
+          optionLabels={{ ncf: "NCF", ecf: "E-CF", na: "N/A" }}
           selected={data.section4.taxReceipts}
           onToggle={(v) => toggleIn("taxReceipts", v)}
         />
-        <p className="mt-1 text-xs text-ink-muted">
-          {["ncf", "ecf", "na"].map((k) => (k === "ncf" ? s4.t1 : k === "ecf" ? s4.t2 : s4.t3)).join(" · ")}
-        </p>
       </div>
       <Field label={s4.taxCondition}>
         <Select value={data.section4.taxCondition} onChange={(e) => put("taxCondition", e.target.value)}>
@@ -569,22 +592,28 @@ export function Section4({ data, set }: SectionProps) {
         </Select>
       </Field>
       <div>
-        <span className="mb-2 block text-[13px] font-medium text-ink">{s4.tss}</span>
+        <span className="mb-2 block text-[13px] font-medium text-ink">
+          {s4.tss} <span className="text-danger">*</span>
+        </span>
         <ChoiceGrid
           multiple
           options={["aldia", "noEmpleados", "na", "pendiente"]}
+          optionLabels={s4.tssOptions}
           selected={data.section4.tss}
           onToggle={(v) => toggleIn("tss", v)}
         />
       </div>
-      <Field label={s4.withholdings}>
+      <Field label={s4.withholdings} required={false}>
         <Input value={data.section4.withholdings} onChange={(e) => put("withholdings", e.target.value)} />
       </Field>
       <div>
-        <span className="mb-2 block text-[13px] font-medium text-ink">{s4.specialRegime}</span>
+        <span className="mb-2 block text-[13px] font-medium text-ink">
+          {s4.specialRegime} <span className="text-xs font-normal text-ink-muted">({s4.optional})</span>
+        </span>
         <ChoiceGrid
           multiple
           options={["mipyme", "mipymeMujer", "zonaFranca", "exento", "otro"]}
+          optionLabels={s4.specialRegimeOptions}
           selected={data.section4.specialRegime}
           onToggle={(v) => toggleIn("specialRegime", v)}
         />
@@ -639,10 +668,13 @@ export function Section5({ data, set }: SectionProps) {
           <Input value={data.section5.accountHolderId} onChange={(e) => put("accountHolderId", e.target.value)} />
         </Field>
         <div>
-          <span className="mb-2 block text-[13px] font-medium text-ink">{s5.accountType}</span>
+          <span className="mb-2 block text-[13px] font-medium text-ink">
+            {s5.accountType} <span className="text-danger">*</span>
+          </span>
           <ChoiceGrid
             multiple
             options={["corriente", "ahorros"]}
+            optionLabels={s5.accountTypes}
             selected={data.section5.accountType}
             onToggle={(v) => toggleIn("accountType", v)}
           />
@@ -673,10 +705,13 @@ export function Section5({ data, set }: SectionProps) {
         </Field>
       </Row>
       <div>
-        <span className="mb-2 block text-[13px] font-medium text-ink">{s5.paymentTerms}</span>
+        <span className="mb-2 block text-[13px] font-medium text-ink">
+          {s5.paymentTerms} <span className="text-danger">*</span>
+        </span>
         <ChoiceGrid
           multiple
           options={["contado", "credito", "anticipo", "contraEntrega"]}
+          optionLabels={s5.paymentTermsOptions}
           selected={data.section5.paymentTerms}
           onToggle={(v) => toggleIn("paymentTerms", v)}
         />
@@ -694,7 +729,9 @@ export function Section5({ data, set }: SectionProps) {
         )}
       </Row>
       <div className="rounded-2xl border border-navy-800/10 bg-bone-50 p-4 sm:p-5">
-        <p className="mb-3 text-sm font-medium text-ink">{s5.offersCredit}</p>
+        <p className="mb-3 text-sm font-medium text-ink">
+          {s5.offersCredit} <span className="text-danger">*</span>
+        </p>
         <YesNoOptions
           options={[
             { label: t("common.yes"), value: "si", on: data.section5.offersCredit === "si" },
@@ -713,7 +750,9 @@ export function Section5({ data, set }: SectionProps) {
         />
         {data.section5.offersCredit === "si" && (
           <div className="mt-4">
-            <span className="mb-2 block text-[13px] font-medium text-ink">{s5.creditCompanies}</span>
+            <span className="mb-2 block text-[13px] font-medium text-ink">
+              {s5.creditCompanies} <span className="text-danger">*</span>
+            </span>
             <ChoiceGrid
               multiple
               options={sbcGroupCompanies}
@@ -788,10 +827,13 @@ export function Section6({
           <Input type="number" min={0} value={data.section6.yearsExperience} onChange={(e) => put("yearsExperience", e.target.value)} />
         </Field>
         <div>
-          <span className="mb-2 block text-[13px] font-medium text-ink">{s6.coverage}</span>
+          <span className="mb-2 block text-[13px] font-medium text-ink">
+            {s6.coverage} <span className="text-danger">*</span>
+          </span>
           <ChoiceGrid
             multiple
             options={["local", "nacional", "internacional"]}
+            optionLabels={s6.coverageOptions}
             selected={data.section6.coverage}
             onToggle={toggleCoverage}
           />
@@ -926,7 +968,7 @@ export function Section6({
 // ---------------------------------------------------------------------------
 // Section 7 — Referencias
 // ---------------------------------------------------------------------------
-export function Section7({ data, set }: SectionProps) {
+export function Section7({ data, set, errors }: SectionProps) {
   const { t } = useI18n();
   const s7 = useDict().s7;
 
@@ -955,11 +997,17 @@ export function Section7({ data, set }: SectionProps) {
 
   return (
     <div className="space-y-4">
+      <p className="rounded-xl border border-navy-800/15 bg-bone-50 px-4 py-3 text-[12.5px] leading-relaxed text-ink-soft">
+        {s7.minimumReferences}
+      </p>
+      {errors["s7.references"] && (
+        <p role="alert" className="text-xs text-danger">{errors["s7.references"]}</p>
+      )}
       {data.section7.references.map((r, i) => (
         <Card key={i} className="p-4 sm:p-5">
           <div className="mb-4 flex items-center justify-between">
             <span className="text-sm font-medium text-ink-soft">#{i + 1}</span>
-            {data.section7.references.length > 1 && (
+            {data.section7.references.length > 2 && (
               <Button type="button" variant="ghost" size="sm" onClick={() => remove(i)}>
                 {t("common.remove")}
               </Button>
@@ -1019,7 +1067,7 @@ export function Section8({ data, set }: SectionProps) {
               <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-navy-800 text-xs font-semibold text-white">
                 {idx + 1}
               </span>
-              <p className="text-sm font-medium leading-snug text-ink">{q}</p>
+              <p className="text-sm font-medium leading-snug text-ink">{q} <span className="text-danger">*</span></p>
             </div>
             <div className="mb-3 flex gap-2">
               {[
@@ -1134,7 +1182,7 @@ export function Section11({
         onChange={(v) =>
           set((d) => ({ ...d, section11: { ...d.section11, signatureConsent: v } }))
         }
-        label={s11.consent}
+        label={<>{s11.consent} <span className="text-danger">*</span></>}
       />
       {errors["s11.signature"] && <p className="text-xs text-danger">{errors["s11.signature"]}</p>}
     </div>

@@ -4,6 +4,7 @@ import { getAdminApi, isAdminApiConfigured } from "@/lib/supabase/admin";
 import { submissionReceivedEmail, isMailConfigured, sendMail } from "@/lib/mail";
 import { requiredDocumentRefs, type SupplierData } from "@/lib/types";
 import { getSupplierDisplayName } from "@/lib/supplier-display-name";
+import { validateSupplierData } from "@/lib/supplier-validation";
 
 export interface SubmitBody {
   token: string;
@@ -23,9 +24,12 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: "bad_request" }, { status: 400 });
   }
 
-  const problem = validate(data);
+  const problem = validateSupplierData(data)[0];
   if (problem) {
-    return Response.json({ error: "validation", field: problem }, { status: 422 });
+    return Response.json(
+      { error: "validation", field: problem.path, code: problem.code },
+      { status: 422 }
+    );
   }
 
   // Policy: required documents (B–K, plus O for foreign and M for contractors)
@@ -135,19 +139,4 @@ async function notifySubmission(args: {
   } catch {
     return "failed";
   }
-}
-
-function validate(d: SupplierData): string | null {
-  if (!d.section1.legalName?.trim()) return "section1.legalName";
-  if (!d.section1.taxId?.trim()) return "section1.taxId";
-  if (!d.section1.providerType) return "section1.providerType";
-  if (d.section1.providerType === "juridica" && !d.section1.registryNo?.trim()) {
-    return "section1.registryNo";
-  }
-  if (!d.section1.nationality) return "section1.nationality";
-  if ((d.section10.authorizations?.length ?? 0) < 4) return "section10";
-  if (!d.section11.signerName?.trim()) return "section11.signerName";
-  if (!d.section11.signatureDataUrl) return "section11.signature";
-  if (!d.section11.signatureConsent) return "section11.consent";
-  return null;
 }

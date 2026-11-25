@@ -49,7 +49,7 @@ type IncidentRow = {
   created_at: string;
 };
 
-const SEVERITY_TONE: Record<string, BadgeTone> = { BAJA: "gray", MEDIA: "amber", ALTA: "red" };
+const SEVERITY_TONE: Record<string, BadgeTone> = { BAJA: "gray", MEDIA: "amber", ALTA: "red", CRITICA: "red" };
 const INCIDENT_TONE: Record<string, BadgeTone> = {
   ABIERTA: "red",
   EN_SEGUIMIENTO: "amber",
@@ -259,7 +259,7 @@ function avgRating(s: ServiceRow): number {
   return vals.reduce((a, b) => a + b, 0) / vals.length;
 }
 
-function IncidentItem({ incident, onSaved }: { incident: IncidentRow; onSaved: () => Promise<void> }) {
+export function IncidentItem({ incident, onSaved }: { incident: IncidentRow; onSaved: () => Promise<void> }) {
   const { t } = useI18n();
   const current = normalizeIncidentStatus(incident.status);
   const [status, setStatus] = useState<IncidentStatus>(current);

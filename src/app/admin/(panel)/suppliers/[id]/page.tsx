@@ -5,6 +5,7 @@ import type {
   RegistrationRow,
   SpecializedHistoryEntry,
 } from "@/lib/types";
+import { isFinalRegistrationDecision } from "@/lib/types";
 import { SupplierDetail } from "@/components/admin/SupplierDetail";
 import { withLiveDepartmentSla } from "@/lib/department-review-data";
 
@@ -85,9 +86,30 @@ export default async function AdminSupplierDetailPage({
     );
   }
 
+  let invitedAt: string | null = null;
+  if (reg.invitation_token) {
+    const { data: invitation, error: invitationError } = await supabase
+      .from("invitations")
+      .select("created_at")
+      .eq("token", reg.invitation_token)
+      .maybeSingle();
+    if (invitationError) {
+      console.error("Could not load supplier invitation start time:", invitationError.message);
+    }
+    invitedAt = invitation?.created_at ?? null;
+  }
+  const purchasingCompletedAt = (history ?? [])
+    .filter((entry) => entry.evaluation && isFinalRegistrationDecision(entry.evaluation.section13.decision))
+    .map((entry) => entry.created_at)
+    .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
+
   return (
     <SupplierDetail
       reg={reg as RegistrationRow}
+      processTiming={{
+        invitedAt,
+        purchasingCompletedAt,
+      }}
       docs={(docs ?? []) as DocumentRow[]}
       specializedHistory={(history ?? []) as SpecializedHistoryEntry[]}
       specializedHistoryUnavailable={Boolean(historyError)}

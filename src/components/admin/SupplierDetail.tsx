@@ -33,10 +33,12 @@ import {
   getSlaDurationParts,
   type DepartmentReviewProgress,
 } from "@/lib/department-sla";
+import { elapsedSeconds, formatElapsedDuration } from "@/lib/process-timing";
 import { Badge, Button, Checkbox, Field, Input, Modal, Select, Textarea, type BadgeTone } from "@/components/ui";
 import { CHECK_RESULT_TONES, statusTone, riskTone } from "./tones";
 import { RiskMatrix } from "./RiskMatrix";
 import { SpecializedHistory } from "./SpecializedHistory";
+import { SupplierPerformancePanel } from "./SupplierPerformancePanel";
 
 type SectionKey =
   | "s1"
@@ -135,6 +137,7 @@ function checkResultKey(k: string): string {
 
 export function SupplierDetail({
   reg,
+  processTiming,
   docs,
   specializedHistory,
   specializedHistoryUnavailable,
@@ -145,6 +148,10 @@ export function SupplierDetail({
   approvalExceptions,
 }: {
   reg: RegistrationRow;
+  processTiming: {
+    invitedAt: string | null;
+    purchasingCompletedAt: string | null;
+  };
   docs: DocumentRow[];
   specializedHistory: SpecializedHistoryEntry[];
   specializedHistoryUnavailable: boolean;
@@ -704,6 +711,23 @@ export function SupplierDetail({
   const docRefs = Object.keys(checkedByRef);
   const pendingDocs = docRefs.filter((ref) => !docs.some((d) => d.ref === ref));
   const signatureDoc = docs.find((d) => d.ref === "FIRMA");
+  const supplierWaiting = ["BORRADOR", "SOLICITUD_CAMBIOS"].includes(reg.status);
+  const purchasingWaiting = ["PENDIENTE", "EN_REVISION"].includes(reg.status);
+  const supplierElapsed = elapsedSeconds(
+    processTiming.invitedAt,
+    reg.submitted_at ?? (supplierWaiting ? null : undefined)
+  );
+  const purchasingElapsed = elapsedSeconds(
+    reg.submitted_at,
+    processTiming.purchasingCompletedAt ?? (purchasingWaiting ? null : undefined)
+  );
+  const formatTimestamp = (value: string | null) =>
+    value
+      ? new Date(value).toLocaleString(lang === "es" ? "es-DO" : "en-US", {
+          dateStyle: "medium",
+          timeStyle: "short",
+        })
+      : "—";
 
   const resultCounts: Partial<Record<string, number>> = {};
   for (const c of evaluation.section12.checks) {
@@ -764,6 +788,46 @@ export function SupplierDetail({
             <Badge tone={statusTone(reg.status)} withDot>{t(`statuses.${reg.status}` as never)}</Badge>
           </div>
         </div>
+
+        <section className="mt-5 border-t border-slate-100 pt-4">
+          <h2 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            {t("admin.detail.processTimingTitle")}
+          </h2>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+              <p className="text-xs font-semibold text-slate-700">{t("admin.detail.supplierStage")}</p>
+              <p className="mt-2 text-xs text-slate-600">
+                {t("admin.detail.stageStart")}: {formatTimestamp(processTiming.invitedAt)}
+              </p>
+              <p className="mt-1 text-xs text-slate-600">
+                {t("admin.detail.stageEnd")}: {reg.submitted_at
+                  ? formatTimestamp(reg.submitted_at)
+                  : supplierWaiting
+                    ? t("admin.detail.stageInProgress")
+                    : t("admin.detail.stageNotStarted")}
+              </p>
+              <p className="mt-2 text-xs font-semibold text-slate-800">
+                {t("admin.detail.duration")}: {formatElapsedDuration(supplierElapsed, lang)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+              <p className="text-xs font-semibold text-slate-700">{t("admin.detail.purchasingStage")}</p>
+              <p className="mt-2 text-xs text-slate-600">
+                {t("admin.detail.stageStart")}: {formatTimestamp(reg.submitted_at)}
+              </p>
+              <p className="mt-1 text-xs text-slate-600">
+                {t("admin.detail.stageEnd")}: {processTiming.purchasingCompletedAt
+                  ? formatTimestamp(processTiming.purchasingCompletedAt)
+                  : purchasingWaiting
+                    ? t("admin.detail.stageInProgress")
+                    : t("admin.detail.stageNotStarted")}
+              </p>
+              <p className="mt-2 text-xs font-semibold text-slate-800">
+                {t("admin.detail.duration")}: {formatElapsedDuration(purchasingElapsed, lang)}
+              </p>
+            </div>
+          </div>
+        </section>
 
         <div className="mt-5 border-t border-slate-100 pt-4">
           <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -900,6 +964,15 @@ export function SupplierDetail({
       </Modal>
 
       <div className="mt-5 space-y-5">
+        <SupplierPerformancePanel
+          registrationId={reg.id}
+          company={data.section1.commercialName || data.section1.legalName || ""}
+          taxId={data.section1.taxId || reg.tax_id}
+          reference={reg.reference_no}
+          canManage={hasAnyRole(role, SUPPLIER_MANAGEMENT_ROLES)}
+          canAssess={isRegistrationApproved(reg.status)}
+        />
+
         {/* 360° summary — each card opens a detail modal */}
         <SectionCards
           data={data}

@@ -68,10 +68,33 @@ Tecnología se activan por los disparadores de riesgo existentes; Compras puede
 agregar otras áreas en la evaluación explicando el motivo. Las solicitudes se
 envían en paralelo. El reloj de tres días hábiles inicia cuando se confirma la
 recepción del expediente completo, se pausa al pedir información y se reanuda
-al confirmar su recepción. El cron diario `/api/cron/alerts` notifica a Compras
-y escala los SLA vencidos; defina `CRON_SECRET`, SMTP y las direcciones de
-Compras. La aprobación final queda bloqueada por revisiones requeridas sin
+al confirmar su recepción. El cron horario `/api/cron/alerts` envía recordatorios
+de vencimiento del Registro Mercantil y del Código de Exportador al proveedor y
+a Compras, además de escalar los SLA vencidos. Al detectar el vencimiento, el
+recordatorio al proveedor incluye el enlace para actualizar el documento; Compras
+recibe el aviso para dar seguimiento. Defina `CRON_SECRET`, SMTP y las direcciones
+de Compras. La aprobación final queda bloqueada por revisiones requeridas sin
 respuesta; solo ADMIN o Gerencia pueden registrar una excepción con motivo.
+
+En el perfil del proveedor aprobado, Compras puede registrar la evaluación del
+primer servicio, las evaluaciones trimestrales ponderadas y los reportes de
+incidencias, que quedan como historial. La recomendación “Incorporar como
+proveedor recurrente” programa la primera evaluación trimestral tres meses
+después de la fecha del servicio; los proveedores recurrentes existentes pueden
+activarse desde su perfil, con el primer vencimiento a tres meses. Cada nueva
+evaluación trimestral programa la siguiente tres meses después del fin del
+período evaluado. El cron envía un recordatorio por vencimiento a Compras y evita
+duplicados. El perfil también señala las reglas de seguimiento por incidencias
+medias, altas y críticas. Como las órdenes de compra no se registran en esta
+aplicación, Compras debe abrir y completar manualmente la evaluación del primer
+servicio desde el perfil.
+
+En un servidor propio, `vercel.json` no ejecuta tareas programadas. Configure el
+cron o Programador de tareas del sistema operativo para llamar a
+`POST https://<su-dominio>/api/cron/alerts` cada 15 minutos con el encabezado
+`Authorization: Bearer <CRON_SECRET>`. Mantenga el proceso de Next.js activo y
+configure `CRON_SECRET` y SMTP en el entorno de producción; el endpoint ejecuta
+los avisos de vencimiento y el seguimiento SLA de forma idempotente.
 
 Para bases existentes, ejecute `npm run migrate:security-sla` con
 `DATABASE_URL` y `ADMIN_EMAIL` configurados en `.env.local`. El script preserva
@@ -153,4 +176,4 @@ porque ADM requiere el identificador interno de su catálogo de países.
 - Añadir las variables de entorno del panel de Vercel.
 - Configurar `NEXT_PUBLIC_APP_URL` con la URL de producción.
 - En el app registration de Entra, añadir ésta como Redirect URI de `/api/onedrive/callback`.
-- Ejecutar `supabase/schema.sql` contra la base de datos de producción si es distinta.
+- Ejecutar la versión actualizada de `supabase/schema.sql` contra la base de datos de producción para crear las tablas y columnas de evaluaciones e incidencias.
