@@ -136,7 +136,6 @@ export function validateSupplierData(data: SupplierData): SupplierValidationIssu
   const s4 = section("section4");
   requiredList("section4.taxReceipts", s4.taxReceipts, ["ncf", "ecf", "na"]);
   requiredChoice("section4.taxCondition", s4.taxCondition, ["aldia", "acuerdo", "pendiente"]);
-  requiredList("section4.tss", s4.tss, ["aldia", "noEmpleados", "na", "pendiente"]);
   required("section4.withholdings", s4.withholdings);
   requiredList(
     "section4.specialRegime",

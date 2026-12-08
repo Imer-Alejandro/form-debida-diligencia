@@ -561,7 +561,7 @@ export function Section4({ data, set, errors }: SectionProps) {
   const d = useDict();
   const s4 = d.s4;
 
-  const toggleIn = (key: "taxReceipts" | "tss" | "specialRegime", v: string) => {
+  const toggleIn = (key: "taxReceipts" | "specialRegime", v: string) => {
     set((fn) => {
       const cur = fn.section4[key];
       const next =
@@ -605,18 +605,6 @@ export function Section4({ data, set, errors }: SectionProps) {
           ))}
         </Select>
       </Field>
-      <div>
-        <span className="mb-2 block text-[13px] font-medium text-ink">
-          {s4.tss} <span className="text-danger">*</span>
-        </span>
-        <ChoiceGrid
-          multiple
-          options={["aldia", "noEmpleados", "na", "pendiente"]}
-          optionLabels={s4.tssOptions}
-          selected={data.section4.tss}
-          onToggle={(v) => toggleIn("tss", v)}
-        />
-      </div>
       <Field label={s4.withholdings} error={errors["s4.withholdings"]}>
         <Input value={data.section4.withholdings} onChange={(e) => put("withholdings", e.target.value)} />
       </Field>

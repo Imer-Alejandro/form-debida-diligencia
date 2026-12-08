@@ -38,7 +38,7 @@ function completedData() {
   };
   data.section4.taxReceipts = ["ncf"];
   data.section4.taxCondition = "aldia";
-  data.section4.tss = ["aldia"];
+  data.section4.tss = [];
   data.section4.withholdings = "No aplica";
   data.section4.specialRegime = ["na"];
   data.section5 = {

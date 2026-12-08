@@ -97,7 +97,6 @@ export function ReviewStep({
       incomplete: !hasAnswer([
         data.section4.taxReceipts,
         data.section4.taxCondition,
-        data.section4.tss,
         data.section4.withholdings,
         data.section4.specialRegime,
       ]),
