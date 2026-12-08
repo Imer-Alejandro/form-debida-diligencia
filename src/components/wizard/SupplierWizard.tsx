@@ -548,7 +548,7 @@ export function SupplierWizard({
   }
 
   return (
-    <div className="[&_button]:capitalize">
+    <div className="[&_button]:uppercase [&_button]:tracking-wide">
       {registration?.status === "SOLICITUD_CAMBIOS" && (
         <div className="mb-6 rounded-2xl border border-rose-200 bg-rose-50/90 p-5 shadow-xs">
           <div className="flex items-start gap-3.5">

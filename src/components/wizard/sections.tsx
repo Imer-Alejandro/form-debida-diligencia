@@ -254,7 +254,7 @@ export function Section1({ data, set, errors }: SectionProps) {
       </div>
       <div>
         <span className="mb-1.5 block text-[13px] font-medium text-ink">
-          {t("s1.isContractor")} <span className="text-danger">*</span>
+          {t("s1.isContractor")} <span className="text-danger">*</span> <span className="text-danger">*</span>
         </span>
         <YesNoOptions
           options={[
