@@ -42,6 +42,14 @@ export function canApproveException(role: AppRole | null): boolean {
   return role === "ADMIN" || role === "MANAGEMENT";
 }
 
+/**
+ * Final sign-off of a supplier registration. Purchasing prepares and submits
+ * the file; only administration/management confirms the final registration.
+ */
+export function canApproveSupplierRegistration(role: AppRole | null): boolean {
+  return role === "ADMIN" || role === "MANAGEMENT";
+}
+
 /** Department reviewers get a locked-down workspace: only their assigned cases. */
 export function isDepartmentReviewer(role: AppRole | null): boolean {
   return role === "DEPARTMENT_REVIEWER";

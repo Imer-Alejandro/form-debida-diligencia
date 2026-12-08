@@ -582,16 +582,13 @@ declare
   v_average numeric := 0;
   v_reference text;
   v_company text;
+  v_current_status text;
   v_outcome text;
+  v_missing_checks jsonb;
   v_exception_reason text;
   v_pending jsonb;
 begin
-  if not public.has_app_role(array['ADMIN', 'PURCHASING', 'MANAGEMENT'])
-    or (
-      public.has_app_role(array['MANAGEMENT'])
-      and nullif(trim(p_payload->'approval_exception'->>'reason'), '') is null
-    )
-  then
+  if not public.has_app_role(array['ADMIN', 'PURCHASING', 'MANAGEMENT']) then
     raise exception 'forbidden' using errcode = '42501';
   end if;
 
@@ -656,15 +653,47 @@ begin
   );
   v_outcome := coalesce(nullif(p_payload->>'outcome', ''), 'EN_REVISION');
   if v_outcome not in (
-    'NO_DECISION', 'PENDIENTE', 'EN_REVISION', 'APROBADO',
-    'APROBADO_CONDICIONES', 'RECHAZADO'
+    'NO_DECISION', 'PENDIENTE', 'EN_REVISION', 'PENDIENTE_APROBACION',
+    'APROBADO', 'APROBADO_CONDICIONES', 'RECHAZADO'
   ) then
     raise exception 'invalid_evaluation_outcome';
   end if;
 
-  select reference_no, company_name into v_reference, v_company
+  select reference_no, company_name, status
+    into v_reference, v_company, v_current_status
     from public.supplier_registrations where id = p_registration_id for update;
   if not found then raise exception 'registration_not_found'; end if;
+
+  -- The due-diligence verification (section 12 checks) is a prerequisite for
+  -- qualifying the supplier: no risk scoring and no positive decision may be
+  -- stored while any check is still unanswered. A rejection without scoring or
+  -- a red flag may be recorded earlier.
+  if v_outcome in ('APROBADO', 'APROBADO_CONDICIONES')
+    or v_red_flag
+    or v_rating_count > 0
+  then
+    select coalesce(jsonb_agg(required_check.id), '[]'::jsonb)
+      into v_missing_checks
+      from unnest(array[
+        'rnc', 'mercantil', 'dgii', 'tss', 'bank',
+        'shareholder', 'pep', 'references', 'permits', 'conflicts'
+      ]) as required_check(id)
+     where not exists (
+       select 1
+         from jsonb_array_elements(
+           case
+             when jsonb_typeof(p_payload->'evaluation'->'section12'->'checks') = 'array'
+               then p_payload->'evaluation'->'section12'->'checks'
+             else '[]'::jsonb
+           end
+         ) check_item
+        where check_item->>'id' = required_check.id
+          and nullif(trim(coalesce(check_item->>'result', '')), '') is not null
+     );
+    if jsonb_array_length(v_missing_checks) > 0 then
+      raise exception 'due_diligence_incomplete';
+    end if;
+  end if;
 
   if jsonb_typeof(coalesce(p_payload->'required_departments', '[]'::jsonb)) <> 'array'
     or exists (
@@ -736,9 +765,19 @@ begin
       else
         v_outcome := 'EN_REVISION';
       end if;
-    elsif public.has_app_role(array['MANAGEMENT']) then
-      raise exception 'forbidden' using errcode = '42501';
     end if;
+  end if;
+
+  -- Purchasing submits a positive decision for the purchasing manager's final
+  -- sign-off. ADMIN/MANAGEMENT confirm the registration directly. Negative
+  -- decisions are still recorded by Purchasing without a manager round-trip.
+  -- Re-saving an already approved supplier keeps its approved status.
+  if v_outcome in ('APROBADO', 'APROBADO_CONDICIONES')
+    and public.has_app_role(array['PURCHASING'])
+    and not public.has_app_role(array['ADMIN', 'MANAGEMENT'])
+    and coalesce(v_current_status, '') not in ('APROBADO', 'APROBADO_CONDICIONES')
+  then
+    v_outcome := 'PENDIENTE_APROBACION';
   end if;
 
   insert into public.supplier_evaluations (
@@ -764,7 +803,8 @@ begin
      set risk_level = v_risk,
          evaluation = coalesce(p_payload->'evaluation', evaluation),
          status = case when v_outcome in (
-           'PENDIENTE', 'EN_REVISION', 'APROBADO', 'APROBADO_CONDICIONES', 'RECHAZADO'
+           'PENDIENTE', 'EN_REVISION', 'PENDIENTE_APROBACION',
+           'APROBADO', 'APROBADO_CONDICIONES', 'RECHAZADO'
          ) then v_outcome else status end,
          updated_at = now()
    where id = p_registration_id;

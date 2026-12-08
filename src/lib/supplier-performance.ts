@@ -118,6 +118,19 @@ function date(value: unknown): string | null {
     : null;
 }
 
+/**
+ * Quarterly/follow-up reviews remain available after the first purchase, even
+ * when Purchasing has not activated the automatic recurring schedule yet.
+ * This lets each service point keep being evaluated without waiting for a due
+ * date to be programmed.
+ */
+export function canRecordQuarterlyReview(
+  hasScheduledDueDate: boolean,
+  hasFirstServiceReview: boolean
+): boolean {
+  return hasScheduledDueDate || hasFirstServiceReview;
+}
+
 export function todayInSantoDomingo(now = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Santo_Domingo",

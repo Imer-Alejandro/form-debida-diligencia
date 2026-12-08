@@ -5,11 +5,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   canApproveException,
+  canApproveSupplierRegistration,
   hasAnyRole,
   SUPPLIER_MANAGEMENT_ROLES,
   type AppRole,
 } from "@/lib/access";
 import { computeRisk, evaluateTriggers } from "@/lib/risk";
+import {
+  hasSupplierScoring,
+  isDueDiligenceComplete,
+  missingDueDiligenceChecks,
+  REQUIRED_DUE_DILIGENCE_CHECK_IDS,
+} from "@/lib/due-diligence";
 import { useDict, useI18n } from "@/lib/i18n";
 import {
   REQUESTING_AREAS,
@@ -23,6 +30,7 @@ import {
   type SupplierData,
   isFinalRegistrationDecision,
   isRegistrationApproved,
+  isRegistrationPendingFinalApproval,
 } from "@/lib/types";
 import { emptyEvaluation } from "@/lib/types";
 import { cn, formatBytes, formatDate } from "@/lib/utils";
@@ -52,19 +60,6 @@ type SectionKey =
   | "s9"
   | "s10"
   | "s11";
-
-const CHECK_IDS = [
-  "rnc",
-  "mercantil",
-  "dgii",
-  "tss",
-  "bank",
-  "shareholder",
-  "pep",
-  "references",
-  "permits",
-  "conflicts",
-];
 
 const CHECK_RESULTS = [
   "CONFORME",
@@ -221,6 +216,11 @@ export function SupplierDetail({
     SUPPLIER_MANAGEMENT_ROLES
   );
   const canDeleteSupplier = hasAnyRole(role, ["ADMIN", "MANAGEMENT"]);
+  const canPrepareRegistration = hasAnyRole(role, SUPPLIER_MANAGEMENT_ROLES);
+  const canConfirmRegistration = canApproveSupplierRegistration(role);
+  const pendingFinalApproval = isRegistrationPendingFinalApproval(reg.status);
+  const dueDiligenceComplete = isDueDiligenceComplete(evaluation.section12.checks);
+  const missingChecks = missingDueDiligenceChecks(evaluation.section12.checks);
   const pendingDepartmentReviews = departmentReviews.filter(
     (review) => review.status !== "COMPLETED"
   );
@@ -236,14 +236,19 @@ export function SupplierDetail({
   const approvalExceptionReady =
     canApproveException(role) && approvalExceptionReason.trim().length >= 10;
   const approvalPermissionMissing =
-    approvalDecision &&
-    !hasAnyRole(role, SUPPLIER_MANAGEMENT_ROLES) &&
-    !(canApproveException(role) && hasPendingApprovalReviews);
+    !canPrepareRegistration && !canConfirmRegistration;
+  /** Purchasing prepares the file; the final sign-off belongs to the manager. */
+  const awaitingFinalApproval = approvalDecision && !canConfirmRegistration;
   const canConfirmRejection =
     evaluation.section13.decision !== "RECHAZADO" ||
-    hasAnyRole(role, SUPPLIER_MANAGEMENT_ROLES);
+    canPrepareRegistration ||
+    canConfirmRegistration;
+  const dueDiligenceMissing =
+    (approvalDecision || hasSupplierScoring(evaluation.section12)) &&
+    !dueDiligenceComplete;
   const decisionBlocked =
     !finalDecisionSelected ||
+    dueDiligenceMissing ||
     departmentReviewLoadError ||
     (hasPendingApprovalReviews && !approvalExceptionReady) ||
     approvalPermissionMissing ||
@@ -252,15 +257,20 @@ export function SupplierDetail({
     ? t("admin.detail.departmentReviewStatusUnavailable")
     : !finalDecisionSelected
     ? t("admin.detail.finalDecisionRequired")
-    : approvalPermissionMissing || !canConfirmRejection
-      ? t("admin.detail.approvalPermissionRequired")
-      : hasPendingApprovalReviews &&
-          canApproveException(role) &&
-          !approvalExceptionReady
-        ? t("admin.detail.approvalReasonRequired")
-        : hasPendingApprovalReviews
-          ? t("admin.detail.waitForDepartmentReviews")
-          : t("admin.detail.finalDecisionRequired");
+    : dueDiligenceMissing
+      ? t("admin.detail.dueDiligenceRequired").replace(
+          "{missing}",
+          String(missingChecks.length)
+        )
+      : approvalPermissionMissing || !canConfirmRejection
+        ? t("admin.detail.approvalPermissionRequired")
+        : hasPendingApprovalReviews &&
+            canApproveException(role) &&
+            !approvalExceptionReady
+          ? t("admin.detail.approvalReasonRequired")
+          : hasPendingApprovalReviews
+            ? t("admin.detail.waitForDepartmentReviews")
+            : t("admin.detail.finalDecisionRequired");
 
   const flashRef = useRef<number | null>(null);
   const notify = (
@@ -417,10 +427,13 @@ export function SupplierDetail({
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
+        message?: string;
         diagnosticCode?: string | null;
         diagnosticDetail?: string;
         stage?: string;
         department?: string;
+        status?: string;
+        missingChecks?: string[];
         adm?: { ok?: boolean; action?: string; error?: string; message?: string };
         sharepoint?: { ok?: boolean; error?: string } | null;
         departments?: string[];
@@ -485,6 +498,14 @@ export function SupplierDetail({
                       )
                     : data.error === "supplier_already_approved"
                       ? t("admin.detail.supplierAlreadyApproved")
+                      : data.error === "due_diligence_incomplete"
+                        ? t("admin.detail.dueDiligenceRequired").replace(
+                            "{missing}",
+                            String(
+                              data.missingChecks?.length ??
+                                missingChecks.length
+                            )
+                          )
                       : data.error === "final_decision_required"
                         ? t("admin.detail.finalDecisionRequired")
                         : data.error === "approval_not_confirmed"
@@ -560,12 +581,17 @@ export function SupplierDetail({
         return;
       }
       setApprovalExceptionReason("");
-      const message = admFlash(data.adm) ?? (
-        data.sharepoint?.ok === false
-          ? t("admin.detail.sharepointFolderLinkFailed")
-          : t("admin.detail.savedEvaluation")
+      const message =
+        data.status === "PENDIENTE_APROBACION"
+          ? t("admin.detail.sentForFinalApproval")
+          : admFlash(data.adm) ??
+            (data.sharepoint?.ok === false
+              ? t("admin.detail.sharepointFolderLinkFailed")
+              : t("admin.detail.savedEvaluation"));
+      notify(
+        message,
+        data.adm?.ok === false ? "error" : "success"
       );
-      notify(message, data.adm?.ok === false ? "error" : "success");
     } catch {
       notify(t("admin.detail.evaluationSaveFailed"), "error");
     } finally {
@@ -1149,8 +1175,8 @@ export function SupplierDetail({
                   </h3>
                 </div>
 
-                <div className="mt-4 space-y-3">
-                <Accordion title={t("admin.detail.requestData")}>
+                <div className="mt-4 flex flex-col gap-3">
+                <Accordion title={t("admin.detail.requestData")} className="order-1">
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   <Field label={t("admin.detail.requestingCompany")}>
                     <Select
@@ -1217,11 +1243,11 @@ export function SupplierDetail({
                 </div>
                 </Accordion>
 
-                <Accordion title={t("admin.detail.riskEvaluation")}>
+                <Accordion title={t("admin.detail.riskEvaluation")} className="order-3">
                   <RiskMatrix evaluation={evaluation} onChange={patchEval} />
                 </Accordion>
 
-                <Accordion title={t("admin.detail.departmentReviews")}>
+                <Accordion title={t("admin.detail.departmentReviews")} className="order-5">
                   <div className="space-y-3">
                     <p className="text-xs leading-relaxed text-ink-muted">
                       {t("admin.detail.departmentReviewHelp")}
@@ -1590,14 +1616,27 @@ export function SupplierDetail({
                   </div>
                 </Accordion>
 
-                <Accordion title={t("admin.detail.specializedValidation")}>
+                <Accordion title={t("admin.detail.specializedValidation")} className="order-4">
                   <SpecializedHistory
                     entries={specializedHistory}
                     unavailable={specializedHistoryUnavailable}
                   />
                 </Accordion>
 
-                <Accordion title={t("admin.detail.dueDiligenceVerification")}>
+                <Accordion title={t("admin.detail.dueDiligenceVerification")} className="order-2">
+                  {!dueDiligenceComplete && (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-[12px] leading-relaxed text-amber-900">
+                      <p className="font-semibold">
+                        {t("admin.detail.dueDiligenceBeforeScoringTitle")}
+                      </p>
+                      <p className="mt-1">
+                        {t("admin.detail.dueDiligenceRequired").replace(
+                          "{missing}",
+                          String(missingChecks.length)
+                        )}
+                      </p>
+                    </div>
+                  )}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[12.5px] font-semibold text-ink">
                       {t("admin.detail.verificationsTitle")}
@@ -1621,7 +1660,7 @@ export function SupplierDetail({
                   </div>
 
                   <div className="mt-2 space-y-2.5">
-                    {CHECK_IDS.map((cid, idx) => {
+                    {REQUIRED_DUE_DILIGENCE_CHECK_IDS.map((cid, idx) => {
                       const row = evaluation.section12.checks.find((c) => c.id === cid);
                       const result = row?.result ?? "";
                       const tone = CHECK_RESULT_TONES[result] ?? "gray";
@@ -1763,6 +1802,19 @@ export function SupplierDetail({
                     );
                   })}
                 </div>
+
+                {pendingFinalApproval && (
+                  <div className="mt-4 rounded-xl border border-gold-300 bg-amber-50 p-4 text-sm text-amber-900">
+                    <p className="font-semibold">
+                      {t("admin.detail.pendingFinalApprovalTitle")}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed">
+                      {canConfirmRegistration
+                        ? t("admin.detail.pendingFinalApprovalManagerHint")
+                        : t("admin.detail.pendingFinalApprovalWaitHint")}
+                    </p>
+                  </div>
+                )}
 
                 {hasPendingApprovalReviews && (
                   <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
@@ -1950,7 +2002,9 @@ export function SupplierDetail({
                     {decisionBlocked
                       ? decisionBlockHint
                       : approvalDecision
-                        ? t("admin.detail.confirmAndSyncAdm")
+                        ? awaitingFinalApproval
+                          ? t("admin.detail.finalApprovalRequiredHint")
+                          : t("admin.detail.confirmAndSyncAdm")
                         : t("admin.detail.confirmRejection")}
                   </p>
                   <Button
@@ -1963,7 +2017,11 @@ export function SupplierDetail({
                     {saving === "eval"
                       ? t("common.saving")
                       : approvalDecision
-                        ? t("admin.detail.confirmAndSyncAdm")
+                        ? awaitingFinalApproval
+                          ? t("admin.detail.sendForFinalApproval")
+                          : pendingFinalApproval
+                            ? t("admin.detail.confirmFinalApproval")
+                            : t("admin.detail.confirmAndSyncAdm")
                         : evaluation.section13.decision === "RECHAZADO"
                           ? t("admin.detail.confirmRejection")
                           : t("admin.detail.confirmDecision")}
@@ -2206,10 +2264,12 @@ function Accordion({
   title,
   children,
   defaultOpen = false,
+  className,
 }: {
   title: string;
   children: ReactNode;
   defaultOpen?: boolean;
+  className?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
 
@@ -2219,7 +2279,8 @@ function Accordion({
         "overflow-hidden rounded-2xl border bg-white shadow-xs transition-colors",
         open
           ? "border-navy-800/20 shadow-sm ring-1 ring-navy-800/5"
-          : "border-navy-800/10 hover:border-navy-800/20"
+          : "border-navy-800/10 hover:border-navy-800/20",
+        className
       )}
     >
       <button

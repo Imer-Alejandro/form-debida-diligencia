@@ -2,7 +2,14 @@ import { requiredDocumentRefs, type SupplierData } from "@/lib/types";
 
 export interface SupplierValidationIssue {
   path: string;
-  code: "required" | "invalid_email" | "minimum_references";
+  code:
+    | "required"
+    | "invalid_email"
+    | "minimum_references"
+    | "mismatched_account_holder"
+    | "mismatched_account_holder_id"
+    | "duplicate_contact"
+    | "duplicate_reference";
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -12,6 +19,18 @@ const hasText = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0;
 
 const values = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+const normalizeIdentity = (value: unknown): string =>
+  typeof value === "string"
+    ? value
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLocaleLowerCase()
+        .replace(/[^\p{L}\p{N}]/gu, "")
+    : "";
+
+const normalizeIdentifier = (value: unknown): string =>
+  typeof value === "string" ? value.replace(/[^a-z0-9]/gi, "").toLocaleLowerCase() : "";
 
 export function validateSupplierData(data: SupplierData): SupplierValidationIssue[] {
   const root = data as unknown as Record<string, unknown>;
@@ -70,6 +89,8 @@ export function validateSupplierData(data: SupplierData): SupplierValidationIssu
   const s2 = section("section2");
   const contacts = values(s2.contacts);
   if (contacts.length === 0) issues.push({ path: "section2.contacts", code: "required" });
+  const seenContactEmails = new Set<string>();
+  const seenContactNamesAndPhones = new Set<string>();
   contacts.forEach((value, index) => {
     const contact = isRecord(value) ? value : {};
     for (const key of ["role", "name", "position", "phone", "email"]) {
@@ -81,6 +102,19 @@ export function validateSupplierData(data: SupplierData): SupplierValidationIssu
     ) {
       issues.push({ path: `section2.contacts.${index}.email`, code: "invalid_email" });
     }
+    const email =
+      typeof contact.email === "string" ? contact.email.trim().toLocaleLowerCase() : "";
+    const name = normalizeIdentity(contact.name);
+    const phone = normalizeIdentifier(contact.phone);
+    const nameAndPhone = `${name}:${phone}`;
+    const duplicate =
+      (email !== "" && seenContactEmails.has(email)) ||
+      (name !== "" && phone !== "" && seenContactNamesAndPhones.has(nameAndPhone));
+    if (duplicate) {
+      issues.push({ path: `section2.contacts.${index}`, code: "duplicate_contact" });
+    }
+    if (email) seenContactEmails.add(email);
+    if (name !== "" && phone !== "") seenContactNamesAndPhones.add(nameAndPhone);
   });
 
   const s3 = section("section3");
@@ -109,6 +143,20 @@ export function validateSupplierData(data: SupplierData): SupplierValidationIssu
   for (const key of ["bank", "accountHolder", "accountHolderId", "accountNumber", "swift"]) {
     required(`section5.${key}`, s5[key]);
   }
+  if (
+    hasText(s1.legalName) &&
+    hasText(s5.accountHolder) &&
+    normalizeIdentity(s1.legalName) !== normalizeIdentity(s5.accountHolder)
+  ) {
+    issues.push({ path: "section5.accountHolder", code: "mismatched_account_holder" });
+  }
+  if (
+    hasText(s1.taxId) &&
+    hasText(s5.accountHolderId) &&
+    normalizeIdentifier(s1.taxId) !== normalizeIdentifier(s5.accountHolderId)
+  ) {
+    issues.push({ path: "section5.accountHolderId", code: "mismatched_account_holder_id" });
+  }
   requiredList("section5.accountType", s5.accountType, ["corriente", "ahorros"]);
   requiredChoice("section5.currency", s5.currency, ["DOP", "USD", "EUR", "otra"]);
   if (s5.currency === "otra") required("section5.currencyOther", s5.currencyOther);
@@ -135,6 +183,7 @@ export function validateSupplierData(data: SupplierData): SupplierValidationIssu
 
   const s7 = section("section7");
   const references = values(s7.references);
+  const seenReferenceClients = new Set<string>();
   if (references.length < 2) {
     issues.push({ path: "section7.references", code: "minimum_references" });
   }
@@ -143,6 +192,11 @@ export function validateSupplierData(data: SupplierData): SupplierValidationIssu
     for (const key of ["client", "contact", "phoneEmail", "product"]) {
       required(`section7.references.${index}.${key}`, reference[key]);
     }
+    const client = normalizeIdentity(reference.client);
+    if (client && seenReferenceClients.has(client)) {
+      issues.push({ path: `section7.references.${index}.client`, code: "duplicate_reference" });
+    }
+    if (client) seenReferenceClients.add(client);
   });
 
   const s8 = section("section8");

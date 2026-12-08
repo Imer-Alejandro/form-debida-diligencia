@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addThreeMonths,
   calculateQuarterlyScore,
+  canRecordQuarterlyReview,
   classifyQuarterlyScore,
   currentQuarterIncidentCounts,
   todayInSantoDomingo,
@@ -45,6 +46,12 @@ describe("supplier performance calculations", () => {
         new Date("2026-11-25T12:00:00Z")
       )
     ).toEqual({ critical: 0, high: 1, medium: 1 });
+  });
+
+  it("keeps quarterly reviews available after the first service", () => {
+    expect(canRecordQuarterlyReview(true, false)).toBe(true);
+    expect(canRecordQuarterlyReview(false, true)).toBe(true);
+    expect(canRecordQuarterlyReview(false, false)).toBe(false);
   });
 });
 

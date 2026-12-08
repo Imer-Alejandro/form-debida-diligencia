@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canApproveException,
+  canApproveSupplierRegistration,
   canManageSuppliers,
   canManageUsers,
   canReadSupplierRecords,
@@ -37,5 +38,12 @@ describe("application role permissions", () => {
     expect(canManageSuppliers("MANAGEMENT")).toBe(false);
     expect(hasAnyRole("PURCHASING", SUPPLIER_MANAGEMENT_ROLES)).toBe(true);
     expect(hasAnyRole(null, SUPPLIER_MANAGEMENT_ROLES)).toBe(false);
+  });
+
+  it("reserves the final registration sign-off for admin and management", () => {
+    expect(canApproveSupplierRegistration("ADMIN")).toBe(true);
+    expect(canApproveSupplierRegistration("MANAGEMENT")).toBe(true);
+    expect(canApproveSupplierRegistration("PURCHASING")).toBe(false);
+    expect(canApproveSupplierRegistration("READ_ONLY")).toBe(false);
   });
 });

@@ -4,6 +4,33 @@ import { hasAnyRole, SUPPLIER_MANAGEMENT_ROLES, SUPPLIER_READ_ROLES } from "@/li
 import { makeToken } from "@/lib/ids";
 import { internalLinkPath, normalizeInternalKind } from "@/lib/process";
 
+type QueryError = { code?: string | null; message: string } | null;
+
+/**
+ * Optional history tables/columns may not exist yet in an installation that
+ * has not applied the latest schema migration. The supplier profile must keep
+ * loading in that case, while still surfacing the missing migration as a
+ * non-fatal warning.
+ */
+function isOptionalSchemaError(error: Exclude<QueryError, null>): boolean {
+  return (
+    error.code === "42P01" ||
+    error.code === "42703" ||
+    error.code === "PGRST205" ||
+    /does not exist|could not find the table|schema cache/i.test(error.message)
+  );
+}
+
+function optionalRows<T>(
+  table: string,
+  result: { data: T[] | null; error: QueryError },
+  warnings: string[]
+): T[] {
+  if (!result.error) return result.data ?? [];
+  warnings.push(`${table}: ${result.error.message}`);
+  return [];
+}
+
 export async function GET(req: Request) {
   const { supabase, user, role } = await getAdminSession();
   if (!user) return NextResponse.json({ error: "no_auth" }, { status: 401 });
@@ -13,6 +40,23 @@ export async function GET(req: Request) {
 
   const registrationId = new URL(req.url).searchParams.get("registrationId");
   if (!registrationId) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+
+  const loadRegistration = async () => {
+    const query = (columns: string) =>
+      supabase
+        .from("supplier_registrations")
+        .select(columns)
+        .eq("id", registrationId)
+        .maybeSingle();
+    const full = await query(
+      "id, company_name, commercial_name, tax_id, reference_no, status, performance_review_due_at"
+    );
+    if (!full.error || !isOptionalSchemaError(full.error)) return full;
+    // Older databases may not have the quarterly-schedule column yet.
+    return query(
+      "id, company_name, commercial_name, tax_id, reference_no, status"
+    );
+  };
 
   const [tokens, services, incidents, performanceReviews, registration] = await Promise.all([
     supabase
@@ -36,27 +80,63 @@ export async function GET(req: Request) {
       .eq("registration_id", registrationId)
       .order("evaluated_at", { ascending: false })
       .order("created_at", { ascending: false }),
-    supabase
-      .from("supplier_registrations")
-      .select("id, company_name, commercial_name, tax_id, reference_no, status, performance_review_due_at")
-      .eq("id", registrationId)
-      .maybeSingle(),
+    loadRegistration(),
   ]);
 
-  const queryError = tokens.error ?? services.error ?? incidents.error ??
-    performanceReviews.error ?? registration.error;
-  if (queryError) {
-    console.error("Could not load supplier performance history:", queryError.message);
-    return NextResponse.json({ error: "db" }, { status: 500 });
+  const requiredError = [registration].find(
+    (result) => result.error && !isOptionalSchemaError(result.error)
+  )?.error;
+  if (requiredError) {
+    console.error("Could not load supplier performance history:", requiredError.message);
+    return NextResponse.json(
+      {
+        error: "db",
+        stage: "load_registration",
+        diagnosticCode: requiredError.code ?? null,
+      },
+      { status: 500 }
+    );
   }
   if (!registration.data) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
+  const warnings: string[] = [];
+  const historyResults = [
+    ["internal_access_tokens", tokens],
+    ["service_evaluations", services],
+    ["supplier_incidents", incidents],
+    ["supplier_performance_reviews", performanceReviews],
+  ] as const;
+  const fatalHistoryResult = historyResults.find(
+    ([, result]) => result.error && !isOptionalSchemaError(result.error)
+  );
+  if (fatalHistoryResult?.[1].error) {
+    const [table, result] = fatalHistoryResult;
+    console.error("Could not load supplier performance history:", result.error.message);
+    return NextResponse.json(
+      {
+        error: "db",
+        stage: `load_${table}`,
+        diagnosticCode: result.error.code ?? null,
+      },
+      { status: 500 }
+    );
+  }
+
+  const registrationData = registration.data as unknown as Record<string, unknown>;
   return NextResponse.json({
-    tokens: tokens.data ?? [],
-    serviceEvaluations: services.data ?? [],
-    incidents: incidents.data ?? [],
-    performanceReviews: performanceReviews.data ?? [],
-    registration: registration.data,
+    tokens: optionalRows("internal_access_tokens", tokens, warnings),
+    serviceEvaluations: optionalRows("service_evaluations", services, warnings),
+    incidents: optionalRows("supplier_incidents", incidents, warnings),
+    performanceReviews: optionalRows(
+      "supplier_performance_reviews",
+      performanceReviews,
+      warnings
+    ),
+    registration: {
+      ...registrationData,
+      performance_review_due_at: registrationData.performance_review_due_at ?? null,
+    },
+    ...(warnings.length ? { warnings } : {}),
   });
 }
 

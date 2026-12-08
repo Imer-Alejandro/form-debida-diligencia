@@ -134,6 +134,7 @@ export const es = {
         BORRADOR: "Continúe el formulario y envíelo cuando esté completo.",
         PENDIENTE: "Le contactaremos por correo electrónico para informarle sobre el avance de su registro y los próximos pasos.",
         EN_REVISION: "El equipo está revisando su expediente; no necesita hacer nada por ahora.",
+        PENDIENTE_APROBACION: "La evaluación concluyó y su registro está en la aprobación final. No necesita hacer nada por ahora.",
         SOLICITUD_CAMBIOS: "Revise las observaciones, actualice la información y vuelva a enviar el formulario.",
         APROBADO: "Su proveedor fue aprobado. Contacte a Compras si necesita coordinar los siguientes pasos.",
         APROBADO_CONDICIONES: "Revise las condiciones de aprobación y coordine su cumplimiento con Compras.",
@@ -160,6 +161,11 @@ export const es = {
         label: "En Proceso de Debida Diligencia",
         headline: "Expediente en análisis de cumplimiento",
         desc: "Se están validando sus antecedentes legales, solvencia fiscal y listas de control restrictivas.",
+      },
+      PENDIENTE_APROBACION: {
+        label: "En Aprobación Final",
+        headline: "Evaluación concluida, firma final en curso",
+        desc: "Compras completó la evaluación del expediente. La aprobación final está pendiente antes de confirmar su registro.",
       },
       SOLICITUD_CAMBIOS: {
         label: "Requiere Subsanación de Información",
@@ -675,6 +681,10 @@ export const es = {
     mustAgree: "Debe marcar la confirmación de firma.",
     invalidEmail: "Correo electrónico no válido.",
     minimumReferences: "Debe completar al menos dos referencias comerciales.",
+    accountHolderMismatch: "El titular de la cuenta debe coincidir con la razón social / nombre completo.",
+    accountHolderIdMismatch: "El RNC o cédula del titular debe coincidir con el RNC o cédula del proveedor.",
+    duplicateContact: "Este contacto ya fue agregado. Revise sus datos para evitar duplicados.",
+    duplicateReference: "Esta empresa ya aparece en otra referencia. Ingrese una empresa diferente.",
     fileTooLarge: "El archivo supera el tamaño máximo permitido (50 MB).",
     unsupportedType:
       "Tipo de archivo no permitido. Use PDF, imágenes o documentos de Office.",
@@ -822,6 +832,7 @@ export const es = {
       queue: {
         all: "Todos",
         review: "Por revisar",
+        approval: "Aprobación final",
         supplier: "Esperando al proveedor",
         stale: "Sin actividad · 7+ días",
       },
@@ -912,6 +923,7 @@ export const es = {
         RECHAZADO: "RECHAZADO",
         BORRADOR: "BORRADOR",
         EN_REVISION: "EN REVISIÓN",
+        PENDIENTE_APROBACION: "PENDIENTE DE APROBACIÓN FINAL",
         SOLICITUD_CAMBIOS: "SOLICITUD DE CAMBIOS",
       },
       conditions: "Condiciones / documentación pendiente",
@@ -927,7 +939,22 @@ export const es = {
       saveEvaluation: "Guardar evaluación",
       confirmDecision: "Confirmar decisión",
       confirmAndSyncAdm: "Confirmar aprobación y sincronizar ADM",
+      sendForFinalApproval: "Enviar a aprobación final",
+      confirmFinalApproval: "Confirmar aprobación final",
+      sentForFinalApproval:
+        "Evaluación enviada. El expediente queda pendiente de la aprobación final de la Gerencia de Compras.",
+      finalApprovalRequiredHint:
+        "La evaluación está completa. Al guardar, el expediente pasa a la aprobación final de la Gerencia de Compras.",
+      pendingFinalApprovalTitle: "Pendiente de aprobación final",
+      pendingFinalApprovalManagerHint:
+        "Compras concluyó la evaluación. Confirme la aprobación final para registrar al proveedor y sincronizar ADM.",
+      pendingFinalApprovalWaitHint:
+        "Compras concluyó la evaluación. La Gerencia de Compras debe confirmar la aprobación final para registrar al proveedor.",
       confirmRejection: "Confirmar rechazo",
+      dueDiligenceBeforeScoringTitle:
+        "La debida diligencia debe completarse antes de calificar",
+      dueDiligenceRequired:
+        "Complete la verificación de debida diligencia antes de calificar o decidir sobre el proveedor. Verificaciones pendientes: {missing}.",
       savedEvaluation: "Evaluación guardada",
       autosavingEvaluation: "Guardando cambios…",
       autosavedEvaluation: "Cambios guardados automáticamente",
@@ -1398,6 +1425,7 @@ export const es = {
     BORRADOR: "Borrador",
     PENDIENTE: "Pendiente",
     EN_REVISION: "En revisión",
+    PENDIENTE_APROBACION: "Pendiente de aprobación final",
     SOLICITUD_CAMBIOS: "Solicitud de cambios",
     APROBADO: "Aprobado",
     APROBADO_CONDICIONES: "Aprobado con condiciones",

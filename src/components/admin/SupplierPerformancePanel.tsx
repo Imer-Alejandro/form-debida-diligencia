@@ -165,6 +165,7 @@ type PanelData = {
   incidents: IncidentRow[];
   serviceEvaluations: LegacyServiceRow[];
   registration: { performance_review_due_at: string | null };
+  warnings?: string[];
 };
 
 const CRITERION_LABELS: Record<QuarterlyCriterionId, [string, string]> = {
@@ -414,7 +415,7 @@ export function SupplierPerformancePanel({
   const es = lang === "es";
   const [panel, setPanel] = useState<PanelData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [formType, setFormType] = useState<FormType | null>(null);
   const [first, setFirst] = useState<FirstServiceForm>(() => makeFirstServiceForm(""));
   const [quarterly, setQuarterly] = useState<QuarterlyForm>(() => makeQuarterlyForm(""));
@@ -561,18 +562,40 @@ export function SupplierPerformancePanel({
   );
 
   const load = useCallback(async () => {
-    setLoadError(false);
+    setLoadError(null);
     try {
       const response = await fetch(
         `/api/admin/internal-links?registrationId=${encodeURIComponent(registrationId)}`
       );
-      if (!response.ok) throw new Error("load_failed");
+      if (!response.ok) {
+        const details = (await response.json().catch(() => null)) as
+          | {
+              error?: string;
+              message?: string;
+              stage?: string;
+              diagnosticCode?: string | null;
+            }
+          | null;
+        const diagnostic = [
+          details?.message || details?.error,
+          details?.stage,
+          details?.diagnosticCode,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        throw new Error(
+          diagnostic || `HTTP ${response.status}`
+        );
+      }
       const result = (await response.json()) as PanelData;
       setPanel(result);
       setPolicyCounts(currentQuarterIncidentCounts(result.incidents ?? []));
+      if (result.warnings?.length) {
+        console.warn("Supplier performance panel warnings:", result.warnings);
+      }
     } catch (error) {
       console.error("Could not load supplier performance panel:", error);
-      setLoadError(true);
+      setLoadError(error instanceof Error ? error.message : "load_failed");
     } finally {
       setLoading(false);
     }
@@ -614,7 +637,7 @@ export function SupplierPerformancePanel({
         } else if (result?.error === "first_service_already_recorded") {
           setFormError(es ? "La evaluación de primer servicio ya existe." : "A first-service review already exists.");
         } else if (result?.error === "supplier_not_recurrent") {
-          setFormError(es ? "Active el seguimiento trimestral para marcar al proveedor como recurrente." : "Activate quarterly tracking to mark this supplier as recurring.");
+          setFormError(es ? "Registre primero la evaluación de primer servicio o active el seguimiento trimestral." : "Record the first-service review first or activate quarterly tracking.");
         } else {
           setFormError(es ? "No se pudo guardar. Intente de nuevo." : "Could not save. Try again.");
         }
@@ -712,8 +735,11 @@ export function SupplierPerformancePanel({
       {loading ? (
         <p className="mt-4 text-sm text-ink-muted">{copy.loading}</p>
       ) : loadError ? (
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="mt-4 space-y-2">
           <p role="alert" className="text-sm text-danger">{copy.retry}</p>
+          <p className="text-xs text-slate-500">
+            {es ? "Detalle" : "Detail"}: {loadError}
+          </p>
           <Button size="sm" variant="secondary" onClick={() => void load()}>{es ? "Reintentar" : "Retry"}</Button>
         </div>
       ) : (
@@ -725,11 +751,12 @@ export function SupplierPerformancePanel({
                   + {copy.first}
                 </Button>
               )}
-              {dueAt ? (
+              {(dueAt || firstServiceExists) && (
                 <Button size="sm" variant="secondary" onClick={() => startForm("QUARTERLY")}>
                   + {copy.quarterly}
                 </Button>
-              ) : (
+              )}
+              {!dueAt && firstServiceExists && (
                 <Button size="sm" variant="secondary" onClick={() => void activateSchedule()} disabled={saving}>
                   {saving ? (es ? "Guardando…" : "Saving…") : copy.activate}
                 </Button>

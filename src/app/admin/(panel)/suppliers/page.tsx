@@ -44,6 +44,7 @@ export default async function AdminSuppliersPage({
   if (q) query = query.or(`company_name.ilike.%${q}%,commercial_name.ilike.%${q}%,reference_no.ilike.%${q}%,tax_id.ilike.%${q}%`);
   if (status) query = query.eq("status", status);
   else if (queue === "review") query = query.in("status", ["PENDIENTE", "EN_REVISION"]);
+  else if (queue === "approval") query = query.eq("status", "PENDIENTE_APROBACION");
   else if (queue === "supplier") query = query.eq("status", "SOLICITUD_CAMBIOS");
   else if (queue === "stale") {
     query = query
@@ -181,6 +182,7 @@ function statusLabel(s: RegistrationRow["status"]): string {
     BORRADOR: "Borrador",
     PENDIENTE: "Pendiente",
     EN_REVISION: "En revisión",
+    PENDIENTE_APROBACION: "Pendiente de aprobación final",
     SOLICITUD_CAMBIOS: "Solicitud de cambios",
     APROBADO: "Aprobado",
     APROBADO_CONDICIONES: "Aprobado con condiciones",

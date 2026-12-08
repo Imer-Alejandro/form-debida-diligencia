@@ -5,6 +5,7 @@ export type RegistrationStatus =
   | "PENDIENTE" // submitted, awaiting review
   | "EN_REVISION" // being evaluated
   | "SOLICITUD_CAMBIOS" // clarifications requested
+  | "PENDIENTE_APROBACION" // purchasing finished the file; awaiting final sign-off
   | "APROBADO" // approved
   | "APROBADO_CONDICIONES" // approved with conditions
   | "RECHAZADO"; // rejected
@@ -27,6 +28,13 @@ export function isFinalRegistrationDecision(
   status: string | null | undefined
 ): boolean {
   return FINAL_REGISTRATION_STATUSES.some((finalStatus) => finalStatus === status);
+}
+
+/** Purchasing finished its review and the file is waiting for final sign-off. */
+export function isRegistrationPendingFinalApproval(
+  status: string | null | undefined
+): boolean {
+  return status === "PENDIENTE_APROBACION";
 }
 
 export type RiskLevel = "PENDIENTE" | "BAJO" | "MEDIO" | "ALTO" | "CRITICO";
@@ -552,6 +560,7 @@ export const registrationStatusLabels: Record<RegistrationStatus, string> = {
   PENDIENTE: "Pendiente",
   EN_REVISION: "En revisión",
   SOLICITUD_CAMBIOS: "Solicitud de cambios",
+  PENDIENTE_APROBACION: "Pendiente de aprobación final",
   APROBADO: "Aprobado",
   APROBADO_CONDICIONES: "Aprobado con condiciones",
   RECHAZADO: "Rechazado",

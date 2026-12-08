@@ -37,6 +37,8 @@ export function EvaluationStatusCard({
         return { currentStep: 2, step1Done: true, step2Done: false, step3Done: false, progress: 50 };
       case "EN_REVISION":
         return { currentStep: 2, step1Done: true, step2Done: false, step3Done: false, progress: 70 };
+      case "PENDIENTE_APROBACION":
+        return { currentStep: 3, step1Done: true, step2Done: true, step3Done: false, progress: 90 };
       case "SOLICITUD_CAMBIOS":
         return { currentStep: 2, step1Done: true, step2Done: false, step3Done: false, progress: 55 };
       case "APROBADO":
@@ -93,6 +95,14 @@ export function EvaluationStatusCard({
           headline: portalStatus.SOLICITUD_CAMBIOS.headline,
           desc: portalStatus.SOLICITUD_CAMBIOS.desc,
           alertClass: "border-rose-200 bg-rose-50 text-rose-950",
+        };
+      case "PENDIENTE_APROBACION":
+        return {
+          tone: "amber" as const,
+          label: portalStatus.PENDIENTE_APROBACION.label,
+          headline: portalStatus.PENDIENTE_APROBACION.headline,
+          desc: portalStatus.PENDIENTE_APROBACION.desc,
+          alertClass: "border-amber-200 bg-amber-50/80 text-amber-900",
         };
       case "APROBADO":
         return {

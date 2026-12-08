@@ -375,7 +375,7 @@ export function Section1({ data, set, errors }: SectionProps) {
 // ---------------------------------------------------------------------------
 const CONTACT_ROLES = ["representante", "comercial", "facturacion", "servicio"] as const;
 
-export function Section2({ data, set }: SectionProps) {
+export function Section2({ data, set, errors }: SectionProps) {
   const { t } = useI18n();
   const s2 = useDict().s2;
   const roleLabels = s2.roles;
@@ -411,6 +411,11 @@ export function Section2({ data, set }: SectionProps) {
       </p>
       {data.section2.contacts.map((c, i) => (
         <Card key={i} className="p-4 sm:p-5">
+          {errors[`s2.contacts.${i}`] && (
+            <p role="alert" className="mb-3 text-xs text-danger">
+              {errors[`s2.contacts.${i}`]}
+            </p>
+          )}
           <div className="mb-4 flex items-center justify-between">
             <span className="text-sm font-medium text-ink-soft">
               {t("common.actions")} {i + 1}
@@ -630,7 +635,7 @@ export function Section4({ data, set }: SectionProps) {
 // ---------------------------------------------------------------------------
 // Section 5 — Bancaria
 // ---------------------------------------------------------------------------
-export function Section5({ data, set }: SectionProps) {
+export function Section5({ data, set, errors }: SectionProps) {
   const { t } = useI18n();
   const s5 = useDict().s5;
   const put = (k: string, v: string) =>
@@ -659,12 +664,12 @@ export function Section5({ data, set }: SectionProps) {
             ))}
           </datalist>
         </Field>
-        <Field label={s5.accountHolder}>
+        <Field label={s5.accountHolder} error={errors["s5.accountHolder"]}>
           <Input value={data.section5.accountHolder} onChange={(e) => put("accountHolder", e.target.value)} />
         </Field>
       </Row>
       <Row>
-        <Field label={s5.accountHolderId}>
+        <Field label={s5.accountHolderId} error={errors["s5.accountHolderId"]}>
           <Input value={data.section5.accountHolderId} onChange={(e) => put("accountHolderId", e.target.value)} />
         </Field>
         <div>
@@ -1005,6 +1010,11 @@ export function Section7({ data, set, errors }: SectionProps) {
       )}
       {data.section7.references.map((r, i) => (
         <Card key={i} className="p-4 sm:p-5">
+          {errors[`s7.references.${i}`] && (
+            <p role="alert" className="mb-3 text-xs text-danger">
+              {errors[`s7.references.${i}`]}
+            </p>
+          )}
           <div className="mb-4 flex items-center justify-between">
             <span className="text-sm font-medium text-ink-soft">#{i + 1}</span>
             {data.section7.references.length > 2 && (

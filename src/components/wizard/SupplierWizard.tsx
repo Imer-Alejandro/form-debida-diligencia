@@ -31,6 +31,7 @@ import { DocumentsStep } from "./DocumentsStep";
 import { ReviewStep } from "./ReviewStep";
 import { uploadDocument } from "@/lib/upload-client";
 import { validateSupplierData } from "@/lib/supplier-validation";
+import { normalizeSupplierData } from "@/lib/supplier-form-format";
 
 const TITLE_STEPS = [
   "wizard.steps.0",
@@ -101,7 +102,7 @@ function initData(initial: SupplierData | null, editable: boolean): SupplierData
     editable && !s11.signedDate ? { ...s11, signedDate: todayISO() } : s11;
   if (initial) {
     const hasDocs = (initial.section9?.documents?.length ?? 0) > 0;
-    return {
+    const result: SupplierData = {
       ...base,
       ...initial,
       section1: { ...base.section1, ...initial.section1 },
@@ -120,6 +121,7 @@ function initData(initial: SupplierData | null, editable: boolean): SupplierData
       section10: { ...base.section10, ...initial.section10 },
       section11: withDefaultDate({ ...base.section11, ...initial.section11 }),
     };
+    return editable ? normalizeSupplierData(result) : result;
   }
   base.section9.documents = documentCatalog.map((d) => ({
     ref: d.ref,
@@ -127,7 +129,7 @@ function initData(initial: SupplierData | null, editable: boolean): SupplierData
     note: "",
   }));
   base.section11 = withDefaultDate(base.section11);
-  return base;
+  return editable ? normalizeSupplierData(base) : base;
 }
 
 export function SupplierWizard({
@@ -183,11 +185,12 @@ export function SupplierWizard({
 
   const setData = useCallback((update: SupplierData | ((d: SupplierData) => SupplierData)) => {
     setDataState((prev) => {
-      const next = typeof update === "function" ? update(prev) : update;
+      const updated = typeof update === "function" ? update(prev) : update;
+      const next = editable ? normalizeSupplierData(updated, false) : updated;
       if (JSON.stringify(next) !== JSON.stringify(prev)) dirtyRef.current = true;
       return next;
     });
-  }, []);
+  }, [editable]);
 
   // Initial language from invitation and persisted preferences
   useEffect(() => {
@@ -274,18 +277,28 @@ export function SupplierWizard({
       if (issues.length > 0) errs._step = t("validation.fillRequired");
 
       for (const issue of issues) {
-        const message =
-          issue.code === "minimum_references"
-            ? t("validation.minimumReferences")
-            : issue.code === "invalid_email"
-              ? t("validation.invalidEmail")
-              : t("validation.requiredField");
+        const messageByCode: Record<typeof issue.code, string> = {
+          required: t("validation.requiredField"),
+          invalid_email: t("validation.invalidEmail"),
+          minimum_references: t("validation.minimumReferences"),
+          mismatched_account_holder: t("validation.accountHolderMismatch"),
+          mismatched_account_holder_id: t("validation.accountHolderIdMismatch"),
+          duplicate_contact: t("validation.duplicateContact"),
+          duplicate_reference: t("validation.duplicateReference"),
+        };
+        const message = messageByCode[issue.code];
         if (issue.path === "section1.providerType") errs["s1.providerType"] = message;
         if (issue.path === "section1.legalName") errs["s1.legalName"] = message;
         if (issue.path === "section1.taxId") errs["s1.taxId"] = message;
         if (issue.path === "section1.registryNo") errs["s1.registryNo"] = message;
         if (issue.path === "section1.nationality") errs["s1.nationality"] = message;
         if (issue.path === "section7.references") errs["s7.references"] = message;
+        const contactDuplicate = /^section2\.contacts\.(\d+)$/.exec(issue.path);
+        if (contactDuplicate) errs[`s2.contacts.${contactDuplicate[1]}`] = message;
+        const referenceDuplicate = /^section7\.references\.(\d+)\.client$/.exec(issue.path);
+        if (referenceDuplicate) errs[`s7.references.${referenceDuplicate[1]}`] = message;
+        if (issue.path === "section5.accountHolder") errs["s5.accountHolder"] = message;
+        if (issue.path === "section5.accountHolderId") errs["s5.accountHolderId"] = message;
         if (issue.path === "section9.documents") {
           const required = requiredDocumentRefs({
             providerType: data.section1.providerType,

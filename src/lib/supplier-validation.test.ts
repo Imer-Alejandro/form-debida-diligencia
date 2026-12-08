@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyData } from "@/lib/types";
+import { normalizeSupplierData } from "@/lib/supplier-form-format";
 import { validateSupplierData } from "./supplier-validation";
 
 function completedData() {
@@ -133,5 +134,57 @@ describe("validateSupplierData", () => {
       path: "section1.exporterCodeExpiry",
       code: "required",
     });
+  });
+
+  it("requires the bank account holder name and ID to match the supplier", () => {
+    const data = completedData();
+    data.section5.accountHolder = "Otra Empresa SRL";
+    data.section5.accountHolderId = "131234568";
+
+    expect(validateSupplierData(data)).toEqual(
+      expect.arrayContaining([
+        { path: "section5.accountHolder", code: "mismatched_account_holder" },
+        { path: "section5.accountHolderId", code: "mismatched_account_holder_id" },
+      ])
+    );
+
+    data.section5.accountHolder = " proveedor srl ";
+    data.section5.accountHolderId = "131-234-567";
+    expect(validateSupplierData(data)).toEqual([]);
+  });
+
+  it("rejects duplicate contacts and references despite case or punctuation differences", () => {
+    const data = completedData();
+    data.section2.contacts.push({
+      role: "comercial",
+      name: "Otra persona",
+      position: "Vendedor",
+      phone: "8095550199",
+      email: "ANA@example.com",
+    });
+    data.section7.references[1].client = " cliente-1 ";
+
+    expect(validateSupplierData(data)).toEqual(
+      expect.arrayContaining([
+        { path: "section2.contacts.1", code: "duplicate_contact" },
+        { path: "section7.references.1.client", code: "duplicate_reference" },
+      ])
+    );
+  });
+
+  it("normalizes human-readable fields while preserving IDs and technical values", () => {
+    const data = completedData();
+    data.section1.legalName = "  PROVEEDOR   del   NORTE SRL  ";
+    data.section2.contacts[0].email = " ANA@EXAMPLE.COM ";
+    data.section5.accountHolderId = "13-123 4567";
+    data.section3.relatedCompanies = "EMPRESA UNO\n  EMPRESA DOS";
+
+    const normalized = normalizeSupplierData(data);
+    expect(normalized.section1.legalName).toBe("Proveedor Del Norte SRL");
+    expect(normalized.section2.contacts[0].email).toBe("ana@example.com");
+    expect(normalized.section5.accountHolderId).toBe("13-123 4567");
+    expect(normalized.section3.relatedCompanies).toBe("Empresa Uno\nEmpresa Dos");
+    data.section1.legalName = "JUAN ";
+    expect(normalizeSupplierData(data, false).section1.legalName).toBe("Juan ");
   });
 });

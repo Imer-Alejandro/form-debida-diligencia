@@ -63,6 +63,7 @@ vi.mock("@/lib/onedrive", () => ({
 }));
 
 import { POST } from "./route";
+import { REQUIRED_DUE_DILIGENCE_CHECK_IDS } from "@/lib/due-diligence";
 
 describe("POST /api/admin/evaluation", () => {
   beforeEach(() => {
@@ -170,6 +171,64 @@ describe("POST /api/admin/evaluation", () => {
     ]);
     expect(mocks.events).toEqual(["save", "access"]);
   });
+
+  it("rejects scoring or a decision while due-diligence checks are pending", async () => {
+    mocks.getAdminSession.mockResolvedValue({
+      supabase: {},
+      user: { id: "purchasing-1", email: "purchasing@example.com" },
+      role: "PURCHASING",
+    });
+
+    const response = await POST(approvalRequest(""));
+    const body = await response.json();
+
+    expect(response.status).toBe(422);
+    expect(body).toMatchObject({
+      error: "due_diligence_incomplete",
+      missingChecks: ["rnc"],
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("rejects a positive decision when the due-diligence checklist is absent", async () => {
+    mocks.getAdminSession.mockResolvedValue({
+      supabase: {},
+      user: { id: "purchasing-1", email: "purchasing@example.com" },
+      role: "PURCHASING",
+    });
+
+    const response = await POST(approvalRequest(null));
+    const body = await response.json();
+
+    expect(response.status).toBe(422);
+    expect(body).toMatchObject({
+      error: "due_diligence_incomplete",
+      missingChecks: [...REQUIRED_DUE_DILIGENCE_CHECK_IDS],
+    });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("sends a positive purchasing decision to final approval", async () => {
+    mocks.getAdminSession.mockResolvedValue({
+      supabase: approvalSupabase("PENDIENTE_APROBACION"),
+      user: { id: "purchasing-1", email: "purchasing@example.com" },
+      role: "PURCHASING",
+    });
+    mocks.rpc.mockResolvedValue({ data: 10, error: null });
+    mocks.readAdmConfig.mockReturnValue(null);
+
+    const response = await POST(approvalRequest("CONFORME"));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      ok: true,
+      pendingApproval: true,
+      status: "PENDIENTE_APROBACION",
+    });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.syncVendorAfterDecision).not.toHaveBeenCalled();
+  });
 });
 
 function dispatchRequest() {
@@ -189,6 +248,67 @@ function dispatchRequest() {
       },
     }),
   });
+}
+
+function approvalRequest(checkResult: string | null) {
+  return new Request("http://localhost/api/admin/evaluation", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      id: "registration-1",
+      evaluation: {
+        section12: {
+          requestingCompany: "SBC",
+          requestingArea: "Compras",
+          purchaseCategory: "Servicios",
+          estimatedAnnualAmount: "1000",
+          risk: "BAJO",
+          reviewType: "INICIAL",
+          riskCategories: { financial: 1 },
+          redFlag: false,
+          redFlagNotes: "",
+          computedRisk: "BAJO",
+          requiredDepartments: [],
+          checks:
+            checkResult === null
+              ? []
+              : REQUIRED_DUE_DILIGENCE_CHECK_IDS.map((id) => ({
+                  id,
+                  result: id === "rnc" ? checkResult : "CONFORME",
+                  date: "",
+                  notes: "",
+                })),
+        },
+        section13: {
+          decision: "APROBADO",
+          conditions: "",
+          purchaseLimits: "",
+          nextRenewal: "",
+          signatures: [],
+        },
+      },
+    }),
+  });
+}
+
+function approvalSupabase(savedStatus: string) {
+  return {
+    from: (table: string) => ({
+      select: () => {
+        const builder = {
+          eq: () => builder,
+          in: () => builder,
+          maybeSingle: async () => ({
+            data: table === "supplier_registrations" ? { status: savedStatus } : null,
+            error: null,
+          }),
+        };
+        return builder;
+      },
+      insert: async () => ({ data: null, error: null }),
+    }),
+    rpc: mocks.rpc,
+  };
 }
 
 function dispatchSupabase() {

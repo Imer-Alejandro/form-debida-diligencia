@@ -51,7 +51,7 @@ export function SuppliersFilters() {
   return (
     <div className="space-y-3">
       <nav aria-label={t("admin.suppliers.queueLabel")} className="flex flex-wrap gap-2">
-        {(["all", "review", "supplier", "stale"] as const).map((key) => (
+        {(["all", "review", "approval", "supplier", "stale"] as const).map((key) => (
           <button
             key={key}
             type="button"

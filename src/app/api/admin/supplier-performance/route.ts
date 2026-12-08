@@ -4,6 +4,7 @@ import { hasAnyRole, SUPPLIER_MANAGEMENT_ROLES } from "@/lib/access";
 import { isRegistrationApproved } from "@/lib/types";
 import {
   addThreeMonths,
+  canRecordQuarterlyReview,
   todayInSantoDomingo,
   validateFirstServiceReview,
   validateQuarterlyReview,
@@ -83,7 +84,24 @@ export async function POST(req: Request) {
   }
 
   if (reviewType === "QUARTERLY" && !registration.performance_review_due_at) {
-    return NextResponse.json({ error: "supplier_not_recurrent" }, { status: 409 });
+    // After the first purchase the supplier can keep being evaluated by
+    // service point; the automatic recurring schedule is optional.
+    const { data: firstReview, error: firstReviewError } = await supabase
+      .from("supplier_performance_reviews")
+      .select("id")
+      .eq("registration_id", body.registrationId)
+      .eq("review_type", "FIRST_SERVICE")
+      .limit(1);
+    if (firstReviewError) {
+      console.error(
+        "Could not check first-service history before quarterly review:",
+        firstReviewError.message
+      );
+      return NextResponse.json({ error: "db" }, { status: 500 });
+    }
+    if (!canRecordQuarterlyReview(false, Boolean(firstReview?.length))) {
+      return NextResponse.json({ error: "supplier_not_recurrent" }, { status: 409 });
+    }
   }
 
   if (reviewType === "FIRST_SERVICE") {

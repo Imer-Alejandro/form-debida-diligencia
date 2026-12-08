@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/supabase/auth";
 import {
-  canApproveException,
+  canApproveSupplierRegistration,
   hasAnyRole,
   SUPPLIER_MANAGEMENT_ROLES,
 } from "@/lib/access";
+import {
+  missingDueDiligenceChecks,
+  requiresDueDiligence,
+} from "@/lib/due-diligence";
 import { computeRisk, evaluateTriggers } from "@/lib/risk";
 import { specializedForTriggers } from "@/lib/process";
 import { getDepartmentReviewIdsToDispatch } from "@/lib/department-dispatch";
@@ -61,26 +65,48 @@ export async function POST(req: Request) {
   if (!body.dispatchDepartmentRequests && !isFinalRegistrationDecision(decision)) {
     return NextResponse.json({ error: "final_decision_required" }, { status: 422 });
   }
-  if (body.dispatchDepartmentRequests && !hasAnyRole(role, SUPPLIER_MANAGEMENT_ROLES)) {
+
+  const canPrepare = hasAnyRole(role, SUPPLIER_MANAGEMENT_ROLES);
+  const canConfirm = canApproveSupplierRegistration(role);
+  if (body.dispatchDepartmentRequests && !canPrepare) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
-  if (
-    !body.dispatchDepartmentRequests &&
-    !hasAnyRole(role, SUPPLIER_MANAGEMENT_ROLES) &&
-    !(
-      canApproveException(role) &&
-      ["APROBADO", "APROBADO_CONDICIONES"].includes(decision ?? "") &&
-      (body.approvalExceptionReason?.trim().length ?? 0) >= 10
-    )
-  ) {
+  if (!body.dispatchDepartmentRequests && !canPrepare && !canConfirm) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
   const s12 = body.evaluation.section12;
-  const status =
+  const approvalDecisionSelected =
+    !body.dispatchDepartmentRequests &&
+    isRegistrationApproved(decision);
+  const missingChecks = missingDueDiligenceChecks(s12.checks);
+  if (
+    requiresDueDiligence(s12, { approvalDecision: approvalDecisionSelected }) &&
+    missingChecks.length > 0
+  ) {
+    return NextResponse.json(
+      {
+        error: "due_diligence_incomplete",
+        missingChecks,
+        message:
+          "Complete the due-diligence verification before scoring or deciding on the supplier.",
+      },
+      { status: 422 }
+    );
+  }
+
+  const requestedStatus =
     !body.dispatchDepartmentRequests && ALLOWED_STATUS.includes(decision ?? "")
-      ? decision
+      ? (decision as (typeof ALLOWED_STATUS)[number])
       : undefined;
+  const purchasingNeedsManagerApproval =
+    Boolean(requestedStatus) &&
+    ["APROBADO", "APROBADO_CONDICIONES"].includes(requestedStatus ?? "") &&
+    !canConfirm;
+  const status = requestedStatus;
+  const expectedStatus = purchasingNeedsManagerApproval
+    ? "PENDIENTE_APROBACION"
+    : status;
 
   // The server is authoritative: recompute risk from the 12-category ratings
   // (red flag → ALTO) and stamp it onto the snapshot before persisting.
@@ -234,6 +260,17 @@ export async function POST(req: Request) {
   if (rpcError) {
     if (rpcError.code === "42501") {
       return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    }
+    if (rpcError.message.includes("due_diligence_incomplete")) {
+      return NextResponse.json(
+        {
+          error: "due_diligence_incomplete",
+          missingChecks,
+          message:
+            "Complete the due-diligence verification before scoring or deciding on the supplier.",
+        },
+        { status: 422 }
+      );
     }
     console.error("Could not save supplier evaluation:", {
       registrationId: body.id,
@@ -431,7 +468,7 @@ export async function POST(req: Request) {
     },
   });
 
-  if (status && isFinalRegistrationDecision(status) && savedRegistration.status !== status) {
+  if (status && isFinalRegistrationDecision(status) && savedRegistration.status !== expectedStatus) {
     const departments: string[] = [];
     if (isRegistrationApproved(status)) {
       const { data: pendingReviews, error: pendingError } = await supabase
@@ -559,5 +596,7 @@ export async function POST(req: Request) {
     adm,
     sharepoint,
     departmentRequests,
+    pendingApproval: savedRegistration.status === "PENDIENTE_APROBACION",
+    status: savedRegistration.status,
   });
 }

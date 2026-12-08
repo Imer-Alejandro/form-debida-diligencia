@@ -26,6 +26,8 @@ export function statusTone(status: RegistrationStatus) {
       return "amber" as const;
     case "EN_REVISION":
       return "blue" as const;
+    case "PENDIENTE_APROBACION":
+      return "gold" as const;
     case "SOLICITUD_CAMBIOS":
       return "navy" as const;
     case "RECHAZADO":
@@ -64,6 +66,7 @@ export const ALL_STATUSES: RegistrationStatus[] = [
   "BORRADOR",
   "PENDIENTE",
   "EN_REVISION",
+  "PENDIENTE_APROBACION",
   "SOLICITUD_CAMBIOS",
   "APROBADO",
   "APROBADO_CONDICIONES",
@@ -74,6 +77,7 @@ export const STATUS_COLORS: Record<RegistrationStatus, string> = {
   BORRADOR: "#94a3b8",
   PENDIENTE: "#f59e0b",
   EN_REVISION: "#0284c7",
+  PENDIENTE_APROBACION: "#d97706",
   SOLICITUD_CAMBIOS: "#6366f1",
   APROBADO: "#10b981",
   APROBADO_CONDICIONES: "#0d9488",

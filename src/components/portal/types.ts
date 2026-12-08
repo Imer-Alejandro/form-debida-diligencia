@@ -3,6 +3,7 @@ export type SupplierStatus =
   | "BORRADOR"
   | "PENDIENTE"
   | "EN_REVISION"
+  | "PENDIENTE_APROBACION"
   | "SOLICITUD_CAMBIOS"
   | "APROBADO"
   | "APROBADO_CONDICIONES"

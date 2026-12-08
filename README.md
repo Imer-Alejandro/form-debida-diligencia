@@ -76,18 +76,33 @@ recibe el aviso para dar seguimiento. Defina `CRON_SECRET`, SMTP y las direccion
 de Compras. La aprobación final queda bloqueada por revisiones requeridas sin
 respuesta; solo ADMIN o Gerencia pueden registrar una excepción con motivo.
 
+La verificación de debida diligencia (sección 12) debe completarse antes de
+calificar el riesgo del proveedor o emitir una decisión final. Si alguna
+verificación queda sin resultado, la evaluación solo puede guardarse como
+borrador y la API rechaza la calificación o la decisión con
+`due_diligence_incomplete`.
+
+El flujo de aprobación es jerárquico: Compras prepara y concluye el expediente y,
+al elegir una decisión positiva, lo envía a aprobación final (`PENDIENTE_APROBACION`).
+La Gerencia de Compras (rol Gerencia) o un Administrador confirman la aprobación
+final desde el mismo perfil; solo entonces el proveedor queda aprobado, se
+sincroniza ADM y se habilitan las evaluaciones de desempeño. El rechazo puede
+registrarlo Compras directamente. La bandeja «Aprobación final» del listado de
+proveedores agrupa los expedientes en espera de esa firma.
+
 En el perfil del proveedor aprobado, Compras puede registrar la evaluación del
-primer servicio, las evaluaciones trimestrales ponderadas y los reportes de
-incidencias, que quedan como historial. La recomendación “Incorporar como
-proveedor recurrente” programa la primera evaluación trimestral tres meses
-después de la fecha del servicio; los proveedores recurrentes existentes pueden
-activarse desde su perfil, con el primer vencimiento a tres meses. Cada nueva
-evaluación trimestral programa la siguiente tres meses después del fin del
-período evaluado. El cron envía un recordatorio por vencimiento a Compras y evita
-duplicados. El perfil también señala las reglas de seguimiento por incidencias
-medias, altas y críticas. Como las órdenes de compra no se registran en esta
-aplicación, Compras debe abrir y completar manualmente la evaluación del primer
-servicio desde el perfil.
+primer servicio y, después de esa primera compra, continuar evaluando cada punto
+de servicio con evaluaciones trimestrales ponderadas y reportes de incidencias,
+aunque todavía no se haya activado el recordatorio automático. La recomendación
+“Incorporar como proveedor recurrente” programa la primera evaluación trimestral
+tres meses después de la fecha del servicio; los proveedores recurrentes
+existentes pueden activarse desde su perfil, con el primer vencimiento a tres
+meses. Cada nueva evaluación trimestral programa la siguiente tres meses después
+del fin del período evaluado. El cron envía un recordatorio por vencimiento a
+Compras y evita duplicados. El perfil también señala las reglas de seguimiento
+por incidencias medias, altas y críticas. Como las órdenes de compra no se
+registran en esta aplicación, Compras debe abrir y completar manualmente la
+evaluación del primer servicio desde el perfil.
 
 En un servidor propio, `vercel.json` no ejecuta tareas programadas. Configure el
 cron o Programador de tareas del sistema operativo para llamar a
