@@ -68,7 +68,7 @@ Tecnología se activan por los disparadores de riesgo existentes; Compras puede
 agregar otras áreas en la evaluación explicando el motivo. Las solicitudes se
 envían en paralelo. El reloj de tres días hábiles inicia cuando se confirma la
 recepción del expediente completo, se pausa al pedir información y se reanuda
-al confirmar su recepción. El cron horario `/api/cron/alerts` envía recordatorios
+al confirmar su recepción. El cron diario `/api/cron/alerts` (13:00 UTC) envía recordatorios
 de vencimiento del Registro Mercantil y del Código de Exportador al proveedor y
 a Compras, además de escalar los SLA vencidos. Al detectar el vencimiento, el
 recordatorio al proveedor incluye el enlace para actualizar el documento; Compras
