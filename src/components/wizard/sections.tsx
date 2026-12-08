@@ -557,14 +557,23 @@ export function YesNoOptions({
 // ---------------------------------------------------------------------------
 // Section 4 — Fiscal y laboral
 // ---------------------------------------------------------------------------
-export function Section4({ data, set }: SectionProps) {
+export function Section4({ data, set, errors }: SectionProps) {
   const d = useDict();
   const s4 = d.s4;
 
   const toggleIn = (key: "taxReceipts" | "tss" | "specialRegime", v: string) => {
     set((fn) => {
       const cur = fn.section4[key];
-      const next = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v];
+      const next =
+        key === "specialRegime" && v === "na"
+          ? cur.includes(v)
+            ? []
+            : ["na"]
+          : key === "specialRegime" && !cur.includes(v)
+            ? [...cur.filter((x) => x !== "na"), v]
+            : cur.includes(v)
+              ? cur.filter((x) => x !== v)
+              : [...cur, v];
       return { ...fn, section4: { ...fn.section4, [key]: next } };
     });
   };
@@ -608,20 +617,25 @@ export function Section4({ data, set }: SectionProps) {
           onToggle={(v) => toggleIn("tss", v)}
         />
       </div>
-      <Field label={s4.withholdings} required={false}>
+      <Field label={s4.withholdings} error={errors["s4.withholdings"]}>
         <Input value={data.section4.withholdings} onChange={(e) => put("withholdings", e.target.value)} />
       </Field>
       <div>
         <span className="mb-2 block text-[13px] font-medium text-ink">
-          {s4.specialRegime} <span className="text-xs font-normal text-ink-muted">({s4.optional})</span>
+          {s4.specialRegime} <span className="text-danger">*</span>
         </span>
         <ChoiceGrid
           multiple
-          options={["mipyme", "mipymeMujer", "zonaFranca", "exento", "otro"]}
+          options={["mipyme", "mipymeMujer", "zonaFranca", "exento", "otro", "na"]}
           optionLabels={s4.specialRegimeOptions}
           selected={data.section4.specialRegime}
           onToggle={(v) => toggleIn("specialRegime", v)}
         />
+        {errors["s4.specialRegime"] && (
+          <span role="alert" className="mt-1 block text-xs text-danger">
+            {errors["s4.specialRegime"]}
+          </span>
+        )}
       </div>
       {data.section4.specialRegime.includes("otro") && (
         <Field label={s4.specialRegimeOther}>

@@ -445,6 +445,7 @@ export const en = {
       zonaFranca: "Free Trade Zone",
       exento: "Exempt",
       otro: "Other",
+      na: "Not applicable",
     },
     specialRegimeOther: "Specify the regime",
   },
@@ -556,7 +557,7 @@ export const en = {
     document: "Document",
     appliesTo: "Applies to",
     annex: "Attach",
-    observation: "Expiry / Notes",
+    observation: "Expiry / Notes (required; enter Not applicable if relevant)",
     docDescriptions: {
       A: "Completed, signed and stamped form",
       B: "Copy of supplier / legal representative ID or passport",
@@ -687,6 +688,8 @@ export const en = {
     accountHolderIdMismatch: "The account holder's Tax ID or ID number must match the supplier's.",
     duplicateContact: "This contact has already been added. Check the details for duplicates.",
     duplicateReference: "This company is already listed as a reference. Enter a different company.",
+    documentNoteRequired: "Enter an expiry date or note; enter Not applicable when relevant.",
+    specialRegimeExclusive: "Select Not applicable or one or more special regimes, but not both.",
     fileTooLarge: "The file exceeds the maximum allowed size (50 MB).",
     unsupportedType:
       "File type not allowed. Use PDF, images or Office documents.",

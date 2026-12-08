@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyData } from "@/lib/types";
+import { documentCatalog, emptyData } from "@/lib/types";
 import { normalizeSupplierData } from "@/lib/supplier-form-format";
 import { validateSupplierData } from "./supplier-validation";
 
@@ -39,6 +39,8 @@ function completedData() {
   data.section4.taxReceipts = ["ncf"];
   data.section4.taxCondition = "aldia";
   data.section4.tss = ["aldia"];
+  data.section4.withholdings = "No aplica";
+  data.section4.specialRegime = ["na"];
   data.section5 = {
     ...data.section5,
     bank: "Banco",
@@ -65,18 +67,12 @@ function completedData() {
     { client: "Cliente 2", contact: "Marta", phoneEmail: "8095550104", product: "Servicios" },
   ];
   data.section8.compliance = data.section8.compliance.map((row) => ({ ...row, answer: "no" as const }));
-  data.section9.documents = [
-    { ref: "A", checked: true, note: "" },
-    { ref: "B", checked: true, note: "" },
-    { ref: "C", checked: true, note: "" },
-    { ref: "D", checked: true, note: "" },
-    { ref: "E", checked: true, note: "" },
-    { ref: "F", checked: true, note: "" },
-    { ref: "G", checked: true, note: "" },
-    { ref: "I", checked: true, note: "" },
-    { ref: "J", checked: true, note: "" },
-    { ref: "K", checked: true, note: "" },
-  ];
+  const uploadedRefs = new Set(["A", "B", "C", "D", "E", "F", "G", "I", "J", "K"]);
+  data.section9.documents = documentCatalog.map(({ ref }) => ({
+    ref,
+    checked: uploadedRefs.has(ref),
+    note: "No aplica",
+  }));
   data.section10.authorizations = ["0", "1", "2", "3"];
   data.section11 = {
     ...data.section11,
@@ -170,6 +166,28 @@ describe("validateSupplierData", () => {
         { path: "section7.references.1.client", code: "duplicate_reference" },
       ])
     );
+  });
+
+  it("requires withholding information, a special regime choice, and every document note", () => {
+    const data = completedData();
+    data.section4.withholdings = "";
+    data.section4.specialRegime = [];
+    data.section9.documents[0].note = "";
+
+    expect(validateSupplierData(data)).toEqual(
+      expect.arrayContaining([
+        { path: "section4.withholdings", code: "required" },
+        { path: "section4.specialRegime", code: "required" },
+        { path: "section9.documents.A.note", code: "required_document_note" },
+      ])
+    );
+
+    data.section4.withholdings = "N/A";
+    data.section4.specialRegime = ["na", "otro"];
+    expect(validateSupplierData(data)).toContainEqual({
+      path: "section4.specialRegime",
+      code: "invalid_combination",
+    });
   });
 
   it("normalizes human-readable fields while preserving IDs and technical values", () => {

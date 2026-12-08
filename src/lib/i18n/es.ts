@@ -444,6 +444,7 @@ export const es = {
       zonaFranca: "Zona Franca",
       exento: "Exento",
       otro: "Otro",
+      na: "No aplica",
     },
     specialRegimeOther: "Especifique el régimen",
   },
@@ -554,7 +555,7 @@ export const es = {
     document: "Documento",
     appliesTo: "Aplica a",
     annex: "Anexo",
-    observation: "Vencimiento / Observación",
+    observation: "Vencimiento / Observación (obligatorio; escriba No aplica si corresponde)",
     docDescriptions: {
       A: "Formulario completo, firmado y sellado",
       B: "Copia de cédula o pasaporte del proveedor / representante legal",
@@ -685,6 +686,8 @@ export const es = {
     accountHolderIdMismatch: "El RNC o cédula del titular debe coincidir con el RNC o cédula del proveedor.",
     duplicateContact: "Este contacto ya fue agregado. Revise sus datos para evitar duplicados.",
     duplicateReference: "Esta empresa ya aparece en otra referencia. Ingrese una empresa diferente.",
+    documentNoteRequired: "Indique el vencimiento o una observación; escriba No aplica si corresponde.",
+    specialRegimeExclusive: "Seleccione No aplica o uno o más regímenes especiales, pero no ambos.",
     fileTooLarge: "El archivo supera el tamaño máximo permitido (50 MB).",
     unsupportedType:
       "Tipo de archivo no permitido. Use PDF, imágenes o documentos de Office.",

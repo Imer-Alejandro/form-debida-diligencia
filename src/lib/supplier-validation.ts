@@ -1,4 +1,4 @@
-import { requiredDocumentRefs, type SupplierData } from "@/lib/types";
+import { documentCatalog, requiredDocumentRefs, type SupplierData } from "@/lib/types";
 
 export interface SupplierValidationIssue {
   path: string;
@@ -9,7 +9,9 @@ export interface SupplierValidationIssue {
     | "mismatched_account_holder"
     | "mismatched_account_holder_id"
     | "duplicate_contact"
-    | "duplicate_reference";
+    | "duplicate_reference"
+    | "required_document_note"
+    | "invalid_combination";
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -135,6 +137,15 @@ export function validateSupplierData(data: SupplierData): SupplierValidationIssu
   requiredList("section4.taxReceipts", s4.taxReceipts, ["ncf", "ecf", "na"]);
   requiredChoice("section4.taxCondition", s4.taxCondition, ["aldia", "acuerdo", "pendiente"]);
   requiredList("section4.tss", s4.tss, ["aldia", "noEmpleados", "na", "pendiente"]);
+  required("section4.withholdings", s4.withholdings);
+  requiredList(
+    "section4.specialRegime",
+    s4.specialRegime,
+    ["mipyme", "mipymeMujer", "zonaFranca", "exento", "otro", "na"]
+  );
+  if (values(s4.specialRegime).includes("na") && values(s4.specialRegime).length > 1) {
+    issues.push({ path: "section4.specialRegime", code: "invalid_combination" });
+  }
   if (values(s4.specialRegime).includes("otro")) {
     required("section4.specialRegimeOther", s4.specialRegimeOther);
   }
@@ -212,6 +223,17 @@ export function validateSupplierData(data: SupplierData): SupplierValidationIssu
 
   const s9 = section("section9");
   const documents = values(s9.documents);
+  for (const document of documentCatalog) {
+    const entry = documents.find(
+      (value) => isRecord(value) && value.ref === document.ref
+    );
+    if (!isRecord(entry) || !hasText(entry.note)) {
+      issues.push({
+        path: `section9.documents.${document.ref}.note`,
+        code: "required_document_note",
+      });
+    }
+  }
   const checkedRefs = new Set(
     documents
       .filter((document) => isRecord(document) && document.checked === true)

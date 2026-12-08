@@ -101,7 +101,7 @@ function initData(initial: SupplierData | null, editable: boolean): SupplierData
   ): SupplierData["section11"] =>
     editable && !s11.signedDate ? { ...s11, signedDate: todayISO() } : s11;
   if (initial) {
-    const hasDocs = (initial.section9?.documents?.length ?? 0) > 0;
+    const savedDocuments = initial.section9?.documents ?? [];
     const result: SupplierData = {
       ...base,
       ...initial,
@@ -114,9 +114,14 @@ function initData(initial: SupplierData | null, editable: boolean): SupplierData
       section7: normalizeReferences(initial),
       section8: { ...base.section8, ...initial.section8 },
       section9: {
-        documents: hasDocs
-          ? initial.section9.documents
-          : documentCatalog.map((d) => ({ ref: d.ref, checked: false, note: "" })),
+        documents: documentCatalog.map((document) => {
+          const saved = savedDocuments.find((item) => item.ref === document.ref);
+          return {
+            ref: document.ref,
+            checked: saved?.checked ?? false,
+            note: saved?.note ?? "",
+          };
+        }),
       },
       section10: { ...base.section10, ...initial.section10 },
       section11: withDefaultDate({ ...base.section11, ...initial.section11 }),
@@ -285,6 +290,8 @@ export function SupplierWizard({
           mismatched_account_holder_id: t("validation.accountHolderIdMismatch"),
           duplicate_contact: t("validation.duplicateContact"),
           duplicate_reference: t("validation.duplicateReference"),
+          required_document_note: t("validation.documentNoteRequired"),
+          invalid_combination: t("validation.specialRegimeExclusive"),
         };
         const message = messageByCode[issue.code];
         if (issue.path === "section1.providerType") errs["s1.providerType"] = message;
@@ -299,6 +306,10 @@ export function SupplierWizard({
         if (referenceDuplicate) errs[`s7.references.${referenceDuplicate[1]}`] = message;
         if (issue.path === "section5.accountHolder") errs["s5.accountHolder"] = message;
         if (issue.path === "section5.accountHolderId") errs["s5.accountHolderId"] = message;
+        if (issue.path === "section4.withholdings") errs["s4.withholdings"] = message;
+        if (issue.path === "section4.specialRegime") errs["s4.specialRegime"] = message;
+        const documentNote = /^section9\.documents\.([^.]+)\.note$/.exec(issue.path);
+        if (documentNote) errs[`s9.note.${documentNote[1]}`] = message;
         if (issue.path === "section9.documents") {
           const required = requiredDocumentRefs({
             providerType: data.section1.providerType,
@@ -537,7 +548,7 @@ export function SupplierWizard({
   }
 
   return (
-    <div>
+    <div className="[&_button]:capitalize">
       {registration?.status === "SOLICITUD_CAMBIOS" && (
         <div className="mb-6 rounded-2xl border border-rose-200 bg-rose-50/90 p-5 shadow-xs">
           <div className="flex items-start gap-3.5">
@@ -737,6 +748,7 @@ export function SupplierWizard({
             {step === 8 && (
               <DocumentsStep
                 documents={data.section9.documents}
+                errors={errors}
                 profile={{
                   providerType: data.section1.providerType,
                   nationality: data.section1.nationality,
