@@ -60,6 +60,7 @@ interface StageTiming {
 }
 
 export interface ManagementControlData {
+  firstServiceUnavailable: boolean;
   suppliers: ManagementSupplier[];
   metrics: {
     total: number;
@@ -293,6 +294,15 @@ export function ManagementControl({
           {text("approvalQueue")} · {data.metrics.pendingApproval}
         </Link>
       </header>
+
+      {data.firstServiceUnavailable && (
+        <p
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          {text("firstServiceUnavailable")}
+        </p>
+      )}
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[

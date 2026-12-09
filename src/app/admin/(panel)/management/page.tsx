@@ -5,8 +5,17 @@ import { withLiveDepartmentSla } from "@/lib/department-review-data";
 import { averageSeconds, elapsedSeconds } from "@/lib/process-timing";
 import { getAdminSession } from "@/lib/supabase/auth";
 import { requiredDocumentRefs, type RegistrationStatus, type RiskLevel } from "@/lib/types";
+import { getServerDict } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
+
+function isOptionalSchemaError(error: { code?: string; message: string } | null) {
+  return Boolean(
+    error &&
+      (["42P01", "42703", "PGRST205"].includes(error.code ?? "") ||
+        /does not exist|could not find the table|schema cache/i.test(error.message))
+  );
+}
 
 interface ManagementRegistrationRow {
   id: string;
@@ -58,7 +67,7 @@ export default async function ManagementControlPage() {
     .limit(500);
   if (registrationsError) {
     console.error("Could not load management supplier portfolio:", registrationsError.message);
-    return <LoadError />;
+    return <LoadError source="supplier_registrations" code={registrationsError.code} />;
   }
 
   const registrations = (registrationRows ?? []) as unknown as ManagementRegistrationRow[];
@@ -110,15 +119,34 @@ export default async function ManagementControlPage() {
           .in("registration_id", registrationIds)
       : Promise.resolve({ data: [], error: null }),
   ]);
-  const loadError =
-    documentsResult.error ??
-    reviewsResult.error ??
-    firstServicesResult.error ??
-    invitationsResult.error ??
-    evaluationsResult.error;
-  if (loadError) {
-    console.error("Could not load management process details:", loadError.message);
-    return <LoadError />;
+  const firstServiceUnavailable = isOptionalSchemaError(firstServicesResult.error);
+  if (firstServiceUnavailable) {
+    console.warn(
+      "First-service history is unavailable because its database schema is missing:",
+      firstServicesResult.error?.message
+    );
+  }
+  const loadFailure = [
+    { source: "registration_documents", error: documentsResult.error },
+    { source: "department_reviews", error: reviewsResult.error },
+    {
+      source: "supplier_performance_reviews",
+      error: firstServiceUnavailable ? null : firstServicesResult.error,
+    },
+    { source: "invitations", error: invitationsResult.error },
+    { source: "supplier_evaluations", error: evaluationsResult.error },
+  ].find((result) => result.error);
+  if (loadFailure?.error) {
+    console.error(
+      `Could not load management process details from ${loadFailure.source}:`,
+      loadFailure.error.message
+    );
+    return (
+      <LoadError
+        source={loadFailure.source}
+        code={loadFailure.error.code}
+      />
+    );
   }
 
   const reviewIds = (reviewsResult.data ?? []).map((review) => review.id);
@@ -132,7 +160,12 @@ export default async function ManagementControlPage() {
     : { data: [], error: null };
   if (commentsError) {
     console.error("Could not load management review comments:", commentsError.message);
-    return <LoadError />;
+    return (
+      <LoadError
+        source="department_review_events"
+        code={commentsError.code}
+      />
+    );
   }
 
   const rawReviews = (reviewsResult.data ?? []).map((review) => ({
@@ -294,6 +327,7 @@ export default async function ManagementControlPage() {
   return (
     <ManagementControl
       data={{
+        firstServiceUnavailable,
         suppliers,
         metrics: {
           total: suppliers.length,
@@ -344,13 +378,25 @@ export default async function ManagementControlPage() {
   );
 }
 
-function LoadError() {
+async function LoadError({
+  source,
+  code,
+}: {
+  source: string;
+  code: string;
+}) {
+  const dict = await getServerDict();
   return (
     <p
       role="alert"
       className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"
     >
-      No se pudo cargar el panel gerencial. Intente actualizar la página o contacte a soporte.
+      {dict.admin.managementControl.loadFailed}{" "}
+      <span className="block pt-1 text-xs">
+        {dict.admin.managementControl.loadDiagnostic
+          .replace("{source}", source)
+          .replace("{code}", code)}
+      </span>
     </p>
   );
 }

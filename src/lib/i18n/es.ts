@@ -901,6 +901,9 @@ export const es = {
         mailSkipped: "Comentario guardado; no hay correo del área configurado.",
       },
       loadFailed: "No se pudo cargar el panel gerencial. Actualice la página o contacte a soporte.",
+      loadDiagnostic: "Origen: {source} · Código: {code}",
+      firstServiceUnavailable:
+        "La cartera está disponible, pero falta la tabla de historial del primer servicio en la base de datos. Aplique la migración security-sla.sql para habilitar estos datos.",
     },
     suppliers: {
       title: "Proveedores",

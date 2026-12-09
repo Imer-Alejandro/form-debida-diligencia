@@ -903,6 +903,9 @@ recent: "Recent registrations",
         mailSkipped: "Comment saved; no department e-mail is configured.",
       },
       loadFailed: "Could not load management control. Refresh or contact support.",
+      loadDiagnostic: "Source: {source} · Code: {code}",
+      firstServiceUnavailable:
+        "The portfolio is available, but the first-service history table is missing from the database. Apply the security-sla.sql migration to enable this data.",
     },
     suppliers: {
       title: "Suppliers",
