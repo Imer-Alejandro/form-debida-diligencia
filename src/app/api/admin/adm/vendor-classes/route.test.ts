@@ -82,6 +82,25 @@ describe("/api/admin/adm/vendor-classes", () => {
     });
   });
 
+  it("reports ADM's HTTP status without exposing upstream response content", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.fetchAdmVendorClasses.mockRejectedValue(
+      new Error("adm_vendor_classes_503")
+    );
+
+    try {
+      const response = await GET();
+
+      expect(response.status).toBe(502);
+      await expect(response.json()).resolves.toEqual({
+        error: "adm_error",
+        admStatus: 503,
+      });
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it("rejects a category ID that is not in the live ADM catalog", async () => {
     const response = await POST(
       request({ registrationId, vendorClassId: "unknown-class" })

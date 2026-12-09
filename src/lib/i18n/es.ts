@@ -971,6 +971,7 @@ export const es = {
       vendorCategorySelect: "Seleccione una categoría de ADM",
       vendorCategoryMissing: "Sin categoría de ADM asignada",
       vendorCategoryError: "No se pudo cargar o guardar la categoría de ADM.",
+      vendorCategoryAdmError: "ADM respondió con HTTP {status}; revise su disponibilidad o configuración.",
       vendorCategorySaved: "Categoría del proveedor actualizada; se usará al sincronizar con ADM.",
       estimatedAnnualAmount: "Monto estimado anual",
       classification: "Clasificación de riesgo",

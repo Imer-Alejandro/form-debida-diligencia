@@ -35,7 +35,19 @@ async function loadVendorClasses() {
     return { vendorClasses: await fetchAdmVendorClasses(config) };
   } catch (error) {
     console.error("Could not load ADM vendor categories for staff:", error);
-    return { response: NextResponse.json({ error: "adm_error" }, { status: 502 }) };
+    const statusMatch =
+      error instanceof Error
+        ? /^adm_vendor_classes_(\d{3})$/.exec(error.message)
+        : null;
+    return {
+      response: NextResponse.json(
+        {
+          error: "adm_error",
+          ...(statusMatch ? { admStatus: Number(statusMatch[1]) } : {}),
+        },
+        { status: 502 }
+      ),
+    };
   }
 }
 

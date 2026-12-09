@@ -33,7 +33,7 @@ import {
   isRegistrationPendingFinalApproval,
 } from "@/lib/types";
 import { emptyEvaluation } from "@/lib/types";
-import { cn, formatBytes, formatDate } from "@/lib/utils";
+import { cn, formatBytes, formatDate, formatDateTime } from "@/lib/utils";
 import { countryName } from "@/lib/countries";
 import { criteriaForDepartment } from "@/lib/department-criteria";
 import {
@@ -179,6 +179,7 @@ export function SupplierDetail({
   const [vendorClassLoading, setVendorClassLoading] = useState(false);
   const [vendorClassSaving, setVendorClassSaving] = useState(false);
   const [vendorClassError, setVendorClassError] = useState(false);
+  const [vendorClassErrorStatus, setVendorClassErrorStatus] = useState<number | null>(null);
   const [vendorClassSaved, setVendorClassSaved] = useState(false);
   const [tags, setTags] = useState<string[]>(reg.tags ?? []);
   const [tagInput, setTagInput] = useState("");
@@ -242,14 +243,17 @@ export function SupplierDetail({
     const loadVendorClasses = async () => {
       setVendorClassLoading(true);
       setVendorClassError(false);
+      setVendorClassErrorStatus(null);
       try {
         const response = await fetch("/api/admin/adm/vendor-classes", {
           cache: "no-store",
         });
         const result = (await response.json().catch(() => null)) as {
           vendorClasses?: AdmVendorClass[];
+          admStatus?: number;
         } | null;
         if (!response.ok || !result?.vendorClasses) {
+          if (active) setVendorClassErrorStatus(result?.admStatus ?? null);
           throw new Error("vendor_classes_load_failed");
         }
         if (active) setVendorClasses(result.vendorClasses);
@@ -276,6 +280,7 @@ export function SupplierDetail({
     const previousName = vendorClassName;
     setVendorClassId(selected.id);
     setVendorClassError(false);
+    setVendorClassErrorStatus(null);
     setVendorClassSaved(false);
     setVendorClassSaving(true);
     try {
@@ -289,8 +294,10 @@ export function SupplierDetail({
       });
       const result = (await response.json().catch(() => null)) as {
         ok?: boolean;
+        admStatus?: number;
       } | null;
       if (!response.ok || !result?.ok) {
+        setVendorClassErrorStatus(result?.admStatus ?? null);
         throw new Error("vendor_class_save_failed");
       }
       setVendorClassName(selected.name);
@@ -830,13 +837,7 @@ export function SupplierDetail({
     reg.submitted_at,
     processTiming.purchasingCompletedAt ?? (purchasingWaiting ? null : undefined)
   );
-  const formatTimestamp = (value: string | null) =>
-    value
-      ? new Date(value).toLocaleString(lang === "es" ? "es-DO" : "en-US", {
-          dateStyle: "medium",
-          timeStyle: "short",
-        })
-      : "—";
+  const formatTimestamp = (value: string | null) => formatDateTime(value, lang);
 
   const resultCounts: Partial<Record<string, number>> = {};
   for (const c of evaluation.section12.checks) {
@@ -1330,7 +1331,11 @@ export function SupplierDetail({
                     )}
                     {vendorClassError && (
                       <p className="mt-1 text-xs text-danger" role="alert">
-                        {t("admin.detail.vendorCategoryError")}
+                        {vendorClassErrorStatus !== null
+                          ? t("admin.detail.vendorCategoryAdmError", {
+                              status: vendorClassErrorStatus,
+                            })
+                          : t("admin.detail.vendorCategoryError")}
                       </p>
                     )}
                     {vendorClassSaved && (
