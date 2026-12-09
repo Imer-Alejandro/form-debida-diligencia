@@ -8,6 +8,7 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { LangToggle } from "@/components/LangToggle";
 import {
+  canAccessManagementControl,
   canManageSuppliers,
   canManageUsers,
   canReadSupplierRecords,
@@ -133,7 +134,7 @@ export function AdminShell({
     ...group,
     items: group.items.filter((item) => {
       if (isDepartmentReviewer(role)) return item.key === "reviews";
-      if (item.key === "management") return role === "ADMIN" || role === "MANAGEMENT";
+      if (item.key === "management") return canAccessManagementControl(role);
       if (item.key === "users") return canManageUsers(role);
       if (item.key === "invitations") return canManageSuppliers(role);
       if (item.key === "suppliers" || item.key === "alerts") {

@@ -25,6 +25,10 @@ export function canManageUsers(role: AppRole | null): boolean {
   return role === "ADMIN";
 }
 
+export function canAccessManagementControl(role: AppRole | null): boolean {
+  return role === "ADMIN";
+}
+
 export function canManageSuppliers(role: AppRole | null): boolean {
   return role === "ADMIN" || role === "PURCHASING";
 }

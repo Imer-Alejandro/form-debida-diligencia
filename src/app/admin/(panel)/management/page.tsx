@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { ManagementControl } from "@/components/admin/ManagementControl";
-import { canApproveSupplierRegistration } from "@/lib/access";
+import { canAccessManagementControl } from "@/lib/access";
 import { withLiveDepartmentSla } from "@/lib/department-review-data";
 import { averageSeconds, elapsedSeconds } from "@/lib/process-timing";
 import { getAdminSession } from "@/lib/supabase/auth";
@@ -47,7 +47,7 @@ interface ManagementReviewRow {
 export default async function ManagementControlPage() {
   const { supabase, user, role } = await getAdminSession();
   if (!user) redirect("/admin/login");
-  if (!canApproveSupplierRegistration(role)) redirect("/admin");
+  if (!canAccessManagementControl(role)) redirect("/admin");
 
   const { data: registrationRows, error: registrationsError } = await supabase
     .from("supplier_registrations")

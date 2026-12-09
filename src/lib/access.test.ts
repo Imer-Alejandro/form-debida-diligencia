@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canAccessManagementControl,
   canApproveException,
   canApproveSupplierRegistration,
   canManageSuppliers,
@@ -22,6 +23,13 @@ describe("application role permissions", () => {
     expect(canManageUsers("ADMIN")).toBe(true);
     expect(canManageUsers("MANAGEMENT")).toBe(false);
     expect(canManageUsers("PURCHASING")).toBe(false);
+  });
+
+  it("restricts the management control view to administrators", () => {
+    expect(canAccessManagementControl("ADMIN")).toBe(true);
+    expect(canAccessManagementControl("MANAGEMENT")).toBe(false);
+    expect(canAccessManagementControl("PURCHASING")).toBe(false);
+    expect(canAccessManagementControl(null)).toBe(false);
   });
 
   it("allows only administrator and management to authorize exceptions", () => {

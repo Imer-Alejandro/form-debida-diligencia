@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
+import { canAccessManagementControl } from "@/lib/access";
 import { getAdminSession } from "@/lib/supabase/auth";
-import { canApproveSupplierRegistration } from "@/lib/access";
 import {
   isMailConfigured,
   managementReviewCommentEmail,
@@ -11,7 +11,7 @@ import {
 export async function POST(req: Request) {
   const { supabase, user, role } = await getAdminSession();
   if (!user) return NextResponse.json({ error: "no_auth" }, { status: 401 });
-  if (!canApproveSupplierRegistration(role)) {
+  if (!canAccessManagementControl(role)) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 

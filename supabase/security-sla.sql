@@ -478,7 +478,7 @@ declare
   v_notes text := nullif(trim(coalesce(p_notes, '')), '');
 begin
   select * into v_role from public.app_user_roles where user_id = auth.uid();
-  if not found or v_role.role not in ('ADMIN', 'MANAGEMENT') then
+  if not found or v_role.role <> 'ADMIN' then
     raise exception 'forbidden' using errcode = '42501';
   end if;
   if v_notes is null or char_length(v_notes) < 5 or char_length(v_notes) > 2000 then
