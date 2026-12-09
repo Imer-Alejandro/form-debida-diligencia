@@ -84,7 +84,7 @@ export async function POST(req: Request) {
     const { data: review, error: reviewError } = await supabase
       .from("department_reviews")
       .select(
-        "id, registration_id, department, request_reason, status, sent_at, review_departments!inner(name, recipient_email), supplier_registrations!inner(company_name, reference_no)"
+        "id, registration_id, department, request_reason, status, sent_at, review_departments!inner(name, recipient_email, sla_business_days), supplier_registrations!inner(company_name, reference_no)"
       )
       .eq("id", body.id)
       .maybeSingle();
@@ -139,6 +139,7 @@ export async function POST(req: Request) {
         company: registration?.company_name ?? "Proveedor",
         reference: registration?.reference_no ?? null,
         department: department.name,
+        slaBusinessDays: department.sla_business_days ?? 3,
         requestReason: review.request_reason,
         link: `${base}/admin/reviews/${review.id}`,
       });

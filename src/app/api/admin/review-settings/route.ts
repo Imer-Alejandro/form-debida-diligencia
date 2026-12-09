@@ -24,7 +24,7 @@ const validHolidayDate = (value: unknown): value is string =>
 async function authorize(): Promise<AdminAccess> {
   const { user, role } = await getAdminSession();
   if (!user) return { response: NextResponse.json({ error: "no_auth" }, { status: 401 }) };
-  if (role !== "ADMIN") {
+  if (role !== "ADMIN" && role !== "MANAGEMENT") {
     return { response: NextResponse.json({ error: "forbidden" }, { status: 403 }) };
   }
   if (!isAdminApiConfigured()) {
@@ -40,7 +40,7 @@ export async function GET() {
   const [departments, holidays] = await Promise.all([
     admin
       .from("review_departments")
-      .select("id, name, recipient_email, escalation_email, active")
+      .select("id, name, recipient_email, escalation_email, sla_business_days, active")
       .order("name"),
     admin
       .from("business_holidays")
@@ -71,6 +71,7 @@ export async function POST(req: Request) {
     name?: string;
     recipientEmail?: string | null;
     escalationEmail?: string | null;
+    slaBusinessDays?: number;
     active?: boolean;
     holidayDate?: string;
   } | null;
@@ -79,10 +80,14 @@ export async function POST(req: Request) {
   if (body.kind === "department") {
     const id = String(body.id ?? "").trim().toUpperCase();
     const name = String(body.name ?? "").trim();
+    const slaBusinessDays = Number(body.slaBusinessDays ?? 3);
     if (
       !/^[A-Z][A-Z0-9_]{1,31}$/.test(id) ||
       name.length < 2 ||
       name.length > 100 ||
+      !Number.isInteger(slaBusinessDays) ||
+      slaBusinessDays < 1 ||
+      slaBusinessDays > 30 ||
       !validEmailList(body.recipientEmail) ||
       !validEmailList(body.escalationEmail)
     ) {
@@ -94,6 +99,7 @@ export async function POST(req: Request) {
         name,
         recipient_email: body.recipientEmail?.trim() || null,
         escalation_email: body.escalationEmail?.trim() || null,
+        sla_business_days: slaBusinessDays,
         active: body.active !== false,
       },
       { onConflict: "id" }

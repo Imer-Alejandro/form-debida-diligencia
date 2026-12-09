@@ -26,6 +26,7 @@ import { validateFile, WARRANTY_REF } from "@/lib/upload-policy";
 import { countryOptions, type CountryLanguage } from "@/lib/countries";
 import type { Subdivision } from "@/lib/subdivisions";
 import { cn, formatBytes } from "@/lib/utils";
+import type { AdmVendorClass } from "@/lib/adm";
 
 export type Setter = (fn: (d: SupplierData) => SupplierData) => void;
 
@@ -202,7 +203,20 @@ function CountryCombobox({
 // ---------------------------------------------------------------------------
 // Section 1 — Información general
 // ---------------------------------------------------------------------------
-export function Section1({ data, set, errors }: SectionProps) {
+export function Section1({
+  data,
+  set,
+  errors,
+  vendorClasses,
+  vendorClassesLoading,
+  vendorClassesError,
+  onRetryVendorClasses,
+}: SectionProps & {
+  vendorClasses: AdmVendorClass[];
+  vendorClassesLoading: boolean;
+  vendorClassesError: boolean;
+  onRetryVendorClasses: () => void;
+}) {
   const { t, lang } = useI18n();
   const s1 = useDict().s1;
   const put = (k: keyof SupplierData["section1"], v: string) =>
@@ -365,6 +379,46 @@ export function Section1({ data, set, errors }: SectionProps) {
       </Field>
       <Field label={t("s1.goodsServices")}>
         <Textarea rows={3} value={data.section1.goodsServices} onChange={(e) => put("goodsServices", e.target.value)} />
+      </Field>
+      <Field label={t("s1.vendorClass")} error={errors["s1.vendorClassId"]}>
+        <Select
+          value={data.section1.vendorClassId}
+          disabled={vendorClassesLoading || vendorClasses.length === 0}
+          onChange={(event) => {
+            const selectedClass = vendorClasses.find((item) => item.id === event.target.value);
+            set((current) => ({
+              ...current,
+              section1: {
+                ...current.section1,
+                vendorClassId: selectedClass?.id ?? "",
+                vendorClassName: selectedClass?.name ?? "",
+              },
+            }));
+          }}
+        >
+          <option value="">
+            {vendorClassesLoading ? t("common.loading") : "—"}
+          </option>
+          {vendorClasses.map((vendorClass) => (
+            <option key={vendorClass.id} value={vendorClass.id}>
+              {vendorClass.name}
+            </option>
+          ))}
+        </Select>
+        {vendorClassesError && (
+          <div className="mt-2 flex items-center gap-3">
+            <span className="text-xs text-danger" role="alert">
+              {t("s1.vendorClassLoadError")}
+            </span>
+            <button
+              type="button"
+              onClick={onRetryVendorClasses}
+              className="text-xs font-medium text-navy-800 underline underline-offset-2"
+            >
+              {t("s1.vendorClassRetry")}
+            </button>
+          </div>
+        )}
       </Field>
     </div>
   );

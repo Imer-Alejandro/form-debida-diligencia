@@ -75,6 +75,7 @@ export function validateSupplierData(data: SupplierData): SupplierValidationIssu
     "website",
     "mainEconomicActivity",
     "goodsServices",
+    "vendorClassId",
   ]) {
     required(`section1.${key}`, s1[key]);
   }

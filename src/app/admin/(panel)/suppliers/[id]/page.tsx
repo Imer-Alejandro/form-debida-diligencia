@@ -8,6 +8,7 @@ import type {
 import { isFinalRegistrationDecision } from "@/lib/types";
 import { SupplierDetail } from "@/components/admin/SupplierDetail";
 import { withLiveDepartmentSla } from "@/lib/department-review-data";
+import type { DepartmentReviewStatus } from "@/lib/department-sla";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,7 @@ export default async function AdminSupplierDetailPage({
   } = await supabase
     .from("department_reviews")
     .select(
-      "id, department, status, requested_at, sent_at, received_at, due_at, remaining_sla_seconds, paused_at, response_status, response_notes, scores, score_average, score_band, responded_at, review_departments!inner(name)"
+      "id, department, status, requested_at, sent_at, received_at, due_at, remaining_sla_seconds, paused_at, response_status, response_notes, scores, score_average, score_band, responded_at, review_departments!inner(name, sla_business_days)"
     )
     .eq("registration_id", id)
     .eq("required", true)
@@ -57,7 +58,24 @@ export default async function AdminSupplierDetailPage({
   }
   const reviewsWithLiveSla = await withLiveDepartmentSla(
     supabase,
-    reviewRows ?? []
+    (reviewRows ?? []) as unknown as {
+      id: string;
+      status: DepartmentReviewStatus;
+      due_at: string | null;
+      remaining_sla_seconds: number | null;
+      department: string;
+      requested_at: string;
+      sent_at: string | null;
+      received_at: string | null;
+      paused_at: string | null;
+      response_status: "APPROVED" | "OBSERVATIONS" | "REJECTED" | null;
+      response_notes: string | null;
+      scores: unknown;
+      score_average: number | null;
+      score_band: "POSITIVE" | "NEUTRAL" | "NEGATIVE" | null;
+      responded_at: string | null;
+      review_departments: { name: string; sla_business_days: number } | null;
+    }[]
   );
   const { data: departments } = await supabase
     .from("review_departments")
@@ -129,6 +147,9 @@ export default async function AdminSupplierDetailPage({
           receivedAt: review.received_at,
           dueAt: review.due_at,
           remainingSlaSeconds: review.remaining_sla_seconds,
+          slaBusinessDays: Array.isArray(review.review_departments)
+            ? review.review_departments[0]?.sla_business_days
+            : review.review_departments?.sla_business_days,
           pausedAt: review.paused_at,
           responseStatus: review.response_status,
           responseNotes: review.response_notes,

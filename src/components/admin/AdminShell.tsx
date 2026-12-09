@@ -15,7 +15,7 @@ import {
   type AppRole,
 } from "@/lib/access";
 
-type NavKey = "dashboard" | "suppliers" | "invitations" | "alerts" | "users" | "settings" | "reviews";
+type NavKey = "dashboard" | "management" | "suppliers" | "invitations" | "alerts" | "users" | "settings" | "reviews";
 
 interface NavItem {
   href: string;
@@ -33,6 +33,7 @@ const NAV_GROUPS_RAW: NavGroup[] = [
     label: "MENÚ PRINCIPAL",
     items: [
       { href: "/admin", key: "dashboard", icon: "grid" },
+      { href: "/admin/management", key: "management", icon: "chart" },
     ],
   },
   {
@@ -78,6 +79,12 @@ const ICONS: Record<string, ReactNode> = {
       <circle cx="9" cy="7" r="4" />
       <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
       <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
+  ),
+  chart: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
+      <path d="M3 3v18h18" />
+      <path d="m19 9-5 5-4-4-5 5" />
     </svg>
   ),
   qr: (
@@ -126,6 +133,7 @@ export function AdminShell({
     ...group,
     items: group.items.filter((item) => {
       if (isDepartmentReviewer(role)) return item.key === "reviews";
+      if (item.key === "management") return role === "ADMIN" || role === "MANAGEMENT";
       if (item.key === "users") return canManageUsers(role);
       if (item.key === "invitations") return canManageSuppliers(role);
       if (item.key === "suppliers" || item.key === "alerts") {

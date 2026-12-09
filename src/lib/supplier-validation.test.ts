@@ -23,6 +23,8 @@ function completedData() {
     website: "https://example.com",
     mainEconomicActivity: "Servicios",
     goodsServices: "Consultoría",
+    vendorClassId: "vendor-class-id",
+    vendorClassName: "Servicios profesionales",
   };
   data.section2.contacts = [
     { role: "comercial", name: "Ana", position: "Gerente", phone: "8095550102", email: "ana@example.com" },
@@ -88,6 +90,15 @@ function completedData() {
 describe("validateSupplierData", () => {
   it("accepts a complete legal-entity profile with two references", () => {
     expect(validateSupplierData(completedData())).toEqual([]);
+  });
+
+  it("requires a real ADM supplier category", () => {
+    const data = completedData();
+    data.section1.vendorClassId = "";
+    expect(validateSupplierData(data)).toContainEqual({
+      path: "section1.vendorClassId",
+      code: "required",
+    });
   });
 
   it("requires the commercial registry only for legal entities and at least two complete references", () => {

@@ -96,6 +96,8 @@ export interface SupplierData {
     website: string;
     mainEconomicActivity: string;
     goodsServices: string;
+    vendorClassId: string;
+    vendorClassName: string;
   };
   section2: {
     contacts: ContactRow[];
@@ -185,6 +187,8 @@ export function emptyData(): SupplierData {
       website: "",
       mainEconomicActivity: "",
       goodsServices: "",
+      vendorClassId: "",
+      vendorClassName: "",
     },
     section2: { contacts: [{ role: "representante", name: "", position: "", phone: "", email: "" }] },
     section3: {

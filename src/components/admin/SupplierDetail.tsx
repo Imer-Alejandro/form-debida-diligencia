@@ -37,7 +37,6 @@ import { cn, formatBytes, formatDate } from "@/lib/utils";
 import { countryName } from "@/lib/countries";
 import { criteriaForDepartment } from "@/lib/department-criteria";
 import {
-  DEPARTMENT_REVIEW_SLA_SECONDS,
   getSlaDurationParts,
   type DepartmentReviewProgress,
 } from "@/lib/department-sla";
@@ -1415,7 +1414,10 @@ export function SupplierDetail({
                                               0,
                                               review.remainingSlaSeconds
                                             ) /
-                                              DEPARTMENT_REVIEW_SLA_SECONDS) *
+                                              ((review.slaBusinessDays ?? 3) *
+                                                24 *
+                                                60 *
+                                                60)) *
                                             100
                                         )
                                       )

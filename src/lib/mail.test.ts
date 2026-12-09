@@ -17,6 +17,7 @@ describe("department review notification", () => {
       company: "Proveedor Uno",
       reference: "SB-2026-0010",
       department: "Finanzas",
+      slaBusinessDays: 5,
       requestReason: "Validar capacidad y solvencia financiera",
       link: "https://portal.example/admin/reviews/review-123",
     });
@@ -24,6 +25,8 @@ describe("department review notification", () => {
     expect(message.subject).toContain("Finanzas");
     expect(message.subject).toContain("Proveedor Uno");
     expect(message.text).toContain("responsable de Finanzas");
+    expect(message.text).toContain("5 días hábiles");
+    expect(message.html).toContain("5 días hábiles");
     expect(message.text).toContain("Validar capacidad y solvencia financiera");
     expect(message.text).toContain("/admin/reviews/review-123");
     expect(message.html).toContain("/admin/reviews/review-123");

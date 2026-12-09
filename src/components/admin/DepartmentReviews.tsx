@@ -13,7 +13,6 @@ import {
   type ScoreBand,
 } from "@/lib/department-criteria";
 import {
-  DEPARTMENT_REVIEW_SLA_SECONDS,
   getDepartmentSlaCompliance,
   getSlaDurationParts,
   type DepartmentReviewStatus,
@@ -39,8 +38,9 @@ export interface DepartmentReviewView {
   responded_at: string | null;
   last_escalated_at: string | null;
   escalation_count: number;
+  managementComments?: { id: number; notes: string | null; created_at: string }[];
   supplier_registrations: { company_name: string | null; reference_no: string | null };
-  review_departments: { name: string };
+  review_departments: { name: string; sla_business_days?: number };
 }
 
 const BAND_STYLES: Record<ScoreBand, string> = {
@@ -357,7 +357,10 @@ export function DepartmentReviews({
                   Math.round(
                     (1 -
                       Math.max(0, review.remaining_sla_seconds) /
-                        DEPARTMENT_REVIEW_SLA_SECONDS) *
+                        ((review.review_departments?.sla_business_days ?? 3) *
+                          24 *
+                          60 *
+                          60)) *
                       100
                   )
                 )
@@ -521,6 +524,28 @@ export function DepartmentReviews({
                 </div>
               </div>
             )}
+            {(review.managementComments?.length ?? 0) > 0 && (
+              <section className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-indigo-900">
+                  {t.managementComments}
+                </h3>
+                <ul className="mt-2 space-y-2">
+                  {review.managementComments?.map((comment) => (
+                    <li
+                      key={comment.id}
+                      className="rounded-lg border border-indigo-100 bg-white/80 p-3"
+                    >
+                      <p className="whitespace-pre-wrap text-sm text-slate-800">
+                        {comment.notes}
+                      </p>
+                      <time className="mt-2 block text-[11px] text-slate-500">
+                        {formatDate(comment.created_at)}
+                      </time>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             {review.status === "COMPLETED" ? (
               <div className="mt-4 space-y-3">
                 <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
@@ -583,7 +608,10 @@ export function DepartmentReviews({
                   {t.receiptConfirmationTitle}
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-blue-900">
-                  {t.receiptConfirmationHelp}
+                  {t.receiptConfirmationHelp.replace(
+                    "{days}",
+                    String(review.review_departments?.sla_business_days ?? 3)
+                  )}
                 </p>
                 <Button
                   className="mt-3"

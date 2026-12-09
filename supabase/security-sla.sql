@@ -6,9 +6,13 @@ create table if not exists public.review_departments (
   active boolean not null default true,
   recipient_email text,
   escalation_email text,
+  sla_business_days integer not null default 3 check (sla_business_days between 1 and 30),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.review_departments
+  add column if not exists sla_business_days integer not null default 3
+  check (sla_business_days between 1 and 30);
 insert into public.review_departments (id, name) values
   ('FINANCE', 'Finanzas'),
   ('LEGAL', 'Legal'),
@@ -394,6 +398,38 @@ $$;
 revoke all on function public.transition_department_review(uuid, text, text, text, jsonb) from public;
 grant execute on function public.transition_department_review(uuid, text, text, text, jsonb) to authenticated, service_role;
 
+create or replace function public.add_department_review_comment(
+  p_review_id uuid,
+  p_notes text
+) returns public.department_review_events
+language plpgsql security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_role public.app_user_roles;
+  v_event public.department_review_events;
+  v_notes text := nullif(trim(coalesce(p_notes, '')), '');
+begin
+  select * into v_role from public.app_user_roles where user_id = auth.uid();
+  if not found or v_role.role not in ('ADMIN', 'MANAGEMENT') then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  if v_notes is null or char_length(v_notes) < 5 or char_length(v_notes) > 2000 then
+    raise exception 'comment_required';
+  end if;
+  if not exists (select 1 from public.department_reviews where id = p_review_id) then
+    raise exception 'review_not_found';
+  end if;
+
+  insert into public.department_review_events (review_id, actor_id, action, notes)
+  values (p_review_id, auth.uid(), 'MANAGEMENT_COMMENT', v_notes)
+  returning * into v_event;
+  return v_event;
+end;
+$$;
+revoke all on function public.add_department_review_comment(uuid, text) from public;
+grant execute on function public.add_department_review_comment(uuid, text) to authenticated, service_role;
+
 create or replace function public.claim_department_sla_escalation(
   p_review_id uuid
 ) returns boolean
@@ -713,7 +749,8 @@ begin
   end if;
 
   insert into public.department_reviews (
-    registration_id, department, request_reason, required, requested_by, requested_at
+    registration_id, department, request_reason, required, requested_by, requested_at,
+    remaining_sla_seconds
   )
   select
     p_registration_id,
@@ -725,7 +762,8 @@ begin
     end,
     true,
     auth.uid(),
-    now()
+    now(),
+    d.sla_business_days * 86400
     from public.review_departments d
    where d.active and (
       coalesce((v_triggers->>lower(d.id))::boolean, false)

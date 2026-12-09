@@ -70,6 +70,7 @@ export function ReviewStep({
         data.section1.nationality,
         data.section1.legalAddress,
         data.section1.mainEconomicActivity,
+        data.section1.vendorClassId,
       ]),
     },
     {
@@ -214,6 +215,7 @@ export function ReviewStep({
             <KV k={dict.s1.provinceCountry} v={data.section1.provinceCountry} />
             <KV k={dict.s1.phoneEmail} v={data.section1.phoneEmail} />
             <KV k={dict.s1.mainEconomicActivity} v={data.section1.mainEconomicActivity} />
+            <KV k={dict.s1.vendorClass} v={data.section1.vendorClassName} />
           </dl>
         }
       />

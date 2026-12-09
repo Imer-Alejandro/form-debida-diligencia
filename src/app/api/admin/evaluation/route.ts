@@ -337,7 +337,7 @@ export async function POST(req: Request) {
       const departmentIds = [...new Set(pendingReviewRows.map((row) => row.department))];
       const { data: departmentRows, error: departmentError } = await supabase
         .from("review_departments")
-        .select("id, name, recipient_email")
+        .select("id, name, recipient_email, sla_business_days")
         .in("id", departmentIds);
       if (departmentError) {
         console.error("Could not load department notification addresses:", departmentError.message);
@@ -401,6 +401,7 @@ export async function POST(req: Request) {
               company: supplier?.company_name ?? "Proveedor",
               reference: supplier?.reference_no ?? null,
               department: department.name,
+              slaBusinessDays: department.sla_business_days ?? 3,
               requestReason: review.request_reason,
               link: `${base}/admin/reviews/${review.id}`,
             });

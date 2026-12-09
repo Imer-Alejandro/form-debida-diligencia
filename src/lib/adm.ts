@@ -24,10 +24,16 @@ export interface AdmVendor {
   Name?: string;
   TaxID?: string;
   FiscalID?: string;
+  VendorClassID?: string;
   Inactive?: boolean;
   Contacts?: Record<string, unknown>[];
   Addresses?: Record<string, unknown>[];
   [key: string]: unknown;
+}
+
+export interface AdmVendorClass {
+  id: string;
+  name: string;
 }
 
 export interface AdmDeactivateResult {
@@ -125,6 +131,24 @@ export function extractAdmVendors(payload: unknown): AdmVendor[] {
   return [];
 }
 
+export function extractAdmVendorClasses(payload: unknown): AdmVendorClass[] {
+  const rows = Array.isArray(payload)
+    ? payload
+    : payload && typeof payload === "object"
+      ? LIST_KEYS.map((key) => (payload as Record<string, unknown>)[key]).find(Array.isArray) ?? []
+      : [];
+
+  return rows.flatMap((row): AdmVendorClass[] => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) return [];
+    const record = row as Record<string, unknown>;
+    const id = record.ID ?? record.Id ?? record.id;
+    const name = record.Name ?? record.name;
+    return typeof id === "string" && id.trim() && typeof name === "string" && name.trim()
+      ? [{ id: id.trim(), name: name.trim() }]
+      : [];
+  });
+}
+
 export function findAdmVendorByTaxId(vendors: AdmVendor[], taxId: string): AdmVendor | null {
   const target = normalizeTaxId(taxId);
   if (!target) return null;
@@ -167,6 +191,20 @@ export async function fetchAdmVendors(
   });
   if (!res.ok) throw new Error(`adm_vendors_${res.status}`);
   return extractAdmVendors(await res.json());
+}
+
+export async function fetchAdmVendorClasses(
+  config: AdmConfig,
+  fetchImpl: AdmFetch = fetch
+): Promise<AdmVendorClass[]> {
+  const query = buildAdmQuery(config, { skip: "1" });
+  const res = await fetchImpl(`${config.baseUrl}/VendorClasses?${query}`, {
+    method: "GET",
+    headers: admAuthHeaders(config),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`adm_vendor_classes_${res.status}`);
+  return extractAdmVendorClasses(await res.json());
 }
 
 export async function fetchAdmVendorById(
@@ -317,6 +355,7 @@ export function buildVendorPayload(
   if (trim(s1.website)) payload.WebPage = trim(s1.website);
   if (trim(s1.mainEconomicActivity)) payload.BusinessActivity = trim(s1.mainEconomicActivity);
   if (trim(s1.goodsServices)) payload.Profile = trim(s1.goodsServices);
+  if (trim(s1.vendorClassId)) payload.VendorClassID = trim(s1.vendorClassId);
   if (data.section3.relatedToSbc === "si" || data.section3.relatedToSbc === "no") {
     payload.IsRelated = data.section3.relatedToSbc === "si";
   }
@@ -341,6 +380,7 @@ export function buildVendorPayload(
     ["Código de Exportador", s1.exporterCode],
     ["Vencimiento del código de exportador", s1.exporterCodeExpiry],
     ["Teléfono / correo general", s1.phoneEmail],
+    ["Categoría de proveedor ADM", s1.vendorClassName],
     ["Accionistas / socios", data.section3.shareholders],
     ["Declaración PEP", data.section3.pep],
     ["Detalle PEP", data.section3.pepDetail],

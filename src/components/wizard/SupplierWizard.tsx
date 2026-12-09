@@ -32,6 +32,7 @@ import { ReviewStep } from "./ReviewStep";
 import { uploadDocument } from "@/lib/upload-client";
 import { validateSupplierData } from "@/lib/supplier-validation";
 import { normalizeSupplierData } from "@/lib/supplier-form-format";
+import type { AdmVendorClass } from "@/lib/adm";
 
 const TITLE_STEPS = [
   "wizard.steps.0",
@@ -170,6 +171,10 @@ export function SupplierWizard({
     "idle" | "pending" | "saving" | "saved" | "error"
   >("idle");
   const [attached, setAttached] = useState<DocumentRow[]>([]);
+  const [vendorClasses, setVendorClasses] = useState<AdmVendorClass[]>([]);
+  const [vendorClassesLoading, setVendorClassesLoading] = useState(true);
+  const [vendorClassesError, setVendorClassesError] = useState(false);
+  const [vendorClassesRetry, setVendorClassesRetry] = useState(0);
   const [onedriveOn, setOnedriveOn] = useState(true);
   const [submission, setSubmission] = useState(
     Boolean(
@@ -202,6 +207,27 @@ export function SupplierWizard({
     setLang(lang);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/adm/vendor-classes?token=${encodeURIComponent(token)}`)
+      .then(async (response) => {
+        const body = await response.json().catch(() => null);
+        if (!response.ok || !Array.isArray(body?.vendorClasses)) {
+          throw new Error(body?.error || "vendor_classes_load_failed");
+        }
+        if (!cancelled) setVendorClasses(body.vendorClasses);
+      })
+      .catch(() => {
+        if (!cancelled) setVendorClassesError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setVendorClassesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, vendorClassesRetry]);
 
   // Load attached documents and OneDrive status once.
   useEffect(() => {
@@ -299,6 +325,7 @@ export function SupplierWizard({
         if (issue.path === "section1.taxId") errs["s1.taxId"] = message;
         if (issue.path === "section1.registryNo") errs["s1.registryNo"] = message;
         if (issue.path === "section1.nationality") errs["s1.nationality"] = message;
+        if (issue.path === "section1.vendorClassId") errs["s1.vendorClassId"] = message;
         if (issue.path === "section7.references") errs["s7.references"] = message;
         const contactDuplicate = /^section2\.contacts\.(\d+)$/.exec(issue.path);
         if (contactDuplicate) errs[`s2.contacts.${contactDuplicate[1]}`] = message;
@@ -718,7 +745,21 @@ export function SupplierWizard({
               </p>
             )}
 
-            {step === 0 && <Section1 data={data} set={setData} errors={errors} />}
+            {step === 0 && (
+              <Section1
+                data={data}
+                set={setData}
+                errors={errors}
+                vendorClasses={vendorClasses}
+                vendorClassesLoading={vendorClassesLoading}
+                vendorClassesError={vendorClassesError}
+                onRetryVendorClasses={() => {
+                  setVendorClassesLoading(true);
+                  setVendorClassesError(false);
+                  setVendorClassesRetry((count) => count + 1);
+                }}
+              />
+            )}
             {step === 1 && <Section2 data={data} set={setData} errors={errors} />}
             {step === 2 && <Section3 data={data} set={setData} errors={errors} />}
             {step === 3 && <Section4 data={data} set={setData} errors={errors} />}

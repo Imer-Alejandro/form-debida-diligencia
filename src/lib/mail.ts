@@ -191,6 +191,7 @@ export function departmentReviewEmail(args: {
   company: string;
   reference: string | null;
   department: string;
+  slaBusinessDays?: number;
   requestReason: string | null;
   link: string;
 }): MailMessage {
@@ -198,12 +199,13 @@ export function departmentReviewEmail(args: {
   const department = esc(args.department);
   const reference = args.reference ? esc(args.reference) : "";
   const reason = args.requestReason ? esc(args.requestReason) : "";
+  const slaBusinessDays = args.slaBusinessDays ?? 3;
   const subject = `Nueva revisión asignada a ${args.department}: ${args.company}`;
   const text = [
     `Se envió al responsable de ${args.department} una solicitud para revisar el expediente del proveedor ${args.company}.`,
     reference ? `Referencia: ${args.reference}` : "",
     reason ? `Motivo de la solicitud: ${args.requestReason}` : "",
-    "El plazo SLA de tres días hábiles inicia cuando se confirme la recepción del expediente completo.",
+    `El plazo SLA de ${slaBusinessDays} días hábiles inicia cuando se confirme la recepción del expediente completo.`,
     `Abra el expediente del proveedor y registre la revisión en el portal: ${args.link}`,
   ]
     .filter(Boolean)
@@ -212,8 +214,40 @@ export function departmentReviewEmail(args: {
 <p>Se envió al responsable de <strong>${department}</strong> una solicitud para revisar el expediente del proveedor <strong>${company}</strong>.</p>
 ${reference ? `<p>Referencia: ${reference}</p>` : ""}
 ${reason ? `<p><strong>Motivo de la solicitud:</strong> ${reason}</p>` : ""}
-<p>El plazo SLA de tres días hábiles inicia cuando se confirme la recepción del expediente completo.</p>
+<p>El plazo SLA de ${slaBusinessDays} días hábiles inicia cuando se confirme la recepción del expediente completo.</p>
 <p><a href="${esc(args.link)}">Abrir expediente y registrar la revisión</a></p>`;
+  return { to: "", subject, text, html };
+}
+
+export function managementReviewCommentEmail(args: {
+  company: string;
+  reference: string | null;
+  department: string;
+  comment: string;
+  manager: string;
+  link: string;
+}): MailMessage {
+  const company = esc(args.company);
+  const department = esc(args.department);
+  const reference = args.reference ? esc(args.reference) : "";
+  const comment = esc(args.comment);
+  const manager = args.manager ? esc(args.manager) : "Gerencia de Compras";
+  const subject = `Comentario de gerencia: revisión de ${args.department} · ${args.company}`;
+  const text = [
+    `Gerencia de Compras dejó un comentario en la revisión de ${args.department} del proveedor ${args.company}.`,
+    reference ? `Referencia: ${args.reference}` : "",
+    `Comentario de ${args.manager || "Gerencia de Compras"}:`,
+    args.comment,
+    `Abra el expediente para continuar: ${args.link}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  const html = `
+<p>Gerencia de Compras dejó un comentario en la revisión de <strong>${department}</strong> del proveedor <strong>${company}</strong>.</p>
+${reference ? `<p>Referencia: ${reference}</p>` : ""}
+<p><strong>Comentario de ${manager}:</strong></p>
+<blockquote style="margin:0 0 20px;padding:12px 16px;border-left:3px solid #0a1c31;background:#f8fafc;white-space:pre-wrap">${comment}</blockquote>
+<p><a href="${esc(args.link)}">Abrir expediente y responder</a></p>`;
   return { to: "", subject, text, html };
 }
 
@@ -230,7 +264,7 @@ export function departmentSlaEscalationEmail(args: {
   const dueAt = esc(args.dueAt);
   const subject = `SLA vencido: revisión de ${args.department}`;
   const text = [
-    `La revisión de ${args.department} para ${args.company} superó el SLA de tres días hábiles.`,
+    `La revisión de ${args.department} para ${args.company} superó el plazo SLA acordado.`,
     reference ? `Referencia: ${args.reference}` : "",
     `Vencimiento: ${args.dueAt}`,
     `Panel de seguimiento: ${args.link}`,
@@ -238,7 +272,7 @@ export function departmentSlaEscalationEmail(args: {
     .filter(Boolean)
     .join("\n\n");
   const html = `
-<p>La revisión de <strong>${department}</strong> para <strong>${company}</strong> superó el SLA de tres días hábiles.</p>
+<p>La revisión de <strong>${department}</strong> para <strong>${company}</strong> superó el plazo SLA acordado.</p>
 ${reference ? `<p>Referencia: ${reference}</p>` : ""}
 <p>Vencimiento: ${dueAt}</p>
 <p><a href="${esc(args.link)}">Abrir panel de seguimiento</a></p>`;

@@ -1,5 +1,4 @@
 export type DepartmentSlaCompliance = "ON_TIME" | "LATE" | "UNKNOWN";
-export const DEPARTMENT_REVIEW_SLA_SECONDS = 3 * 24 * 60 * 60;
 
 export type DepartmentReviewStatus =
   | "REQUESTED"
@@ -18,6 +17,7 @@ export interface DepartmentReviewProgress {
   receivedAt: string | null;
   dueAt: string | null;
   remainingSlaSeconds: number | null;
+  slaBusinessDays?: number;
   pausedAt: string | null;
   responseStatus: "APPROVED" | "OBSERVATIONS" | "REJECTED" | null;
   responseNotes: string | null;

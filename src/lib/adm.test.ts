@@ -4,10 +4,12 @@ import {
   admAuthHeaders,
   buildAdmQuery,
   fetchAdmVendorById,
+  fetchAdmVendorClasses,
   buildVendorInactivePayload,
   buildVendorPayload,
   deactivateVendorByTaxId,
   extractAdmVendors,
+  extractAdmVendorClasses,
   fetchAdmVendors,
   findAdmVendorByTaxId,
   getVendorId,
@@ -125,6 +127,49 @@ describe("extractAdmVendors", () => {
     expect(extractAdmVendors({ value: [{ ID: "1" }] })).toHaveLength(1);
     expect(extractAdmVendors({ nope: true })).toEqual([]);
     expect(extractAdmVendors(null)).toEqual([]);
+  });
+
+  describe("extractAdmVendorClasses / fetchAdmVendorClasses", () => {
+    it("extracts valid categories from ADM's wrapped response", () => {
+      expect(
+        extractAdmVendorClasses({
+          success: true,
+          data: [
+            { ID: "class-1", Name: "Servicios profesionales" },
+            { ID: "class-2", Name: "Suministros" },
+            { ID: "", Name: "Sin ID" },
+          ],
+        })
+      ).toEqual([
+        { id: "class-1", name: "Servicios profesionales" },
+        { id: "class-2", name: "Suministros" },
+      ]);
+    });
+
+    it("requests VendorClasses with the ADM context and skip=1", async () => {
+      const fetchMock = vi.fn(async () =>
+        jsonResponse({ data: [{ ID: "class-1", Name: "Servicios" }] })
+      );
+      const classes = await fetchAdmVendorClasses(
+        baseConfig,
+        fetchMock as unknown as typeof fetch
+      );
+
+      expect(classes).toEqual([{ id: "class-1", name: "Servicios" }]);
+      const url = new URL(String((fetchMock.mock.calls[0] as unknown[])[0]));
+      expect(url.pathname).toBe("/api/VendorClasses");
+      expect(url.searchParams.get("company")).toBe("demo");
+      expect(url.searchParams.get("role")).toBe("Administrators");
+      expect(url.searchParams.get("appid")).toBe("appid-123");
+      expect(url.searchParams.get("skip")).toBe("1");
+    });
+
+    it("throws when ADM rejects the categories request", async () => {
+      const fetchMock = vi.fn(async () => jsonResponse({}, { ok: false, status: 503 }));
+      await expect(
+        fetchAdmVendorClasses(baseConfig, fetchMock as unknown as typeof fetch)
+      ).rejects.toThrow("adm_vendor_classes_503");
+    });
   });
 
   describe("fetchAdmVendorById", () => {
@@ -255,6 +300,8 @@ describe("buildVendorPayload", () => {
     data.section1.website = "https://sbc.do";
     data.section1.mainEconomicActivity = "Servicios";
     data.section1.goodsServices = "Consultoría y soporte";
+    data.section1.vendorClassId = "class-1";
+    data.section1.vendorClassName = "Servicios profesionales";
     data.section1.legalAddress = "Calle Principal 10";
     data.section1.provinceCountry = "Santo Domingo";
     data.section1.nationality = "DO";
@@ -286,6 +333,8 @@ describe("buildVendorPayload", () => {
     expect(payload.WebPage).toBe("https://sbc.do");
     expect(payload.BusinessActivity).toBe("Servicios");
     expect(payload.Profile).toBe("Consultoría y soporte");
+    expect(payload.VendorClassID).toBe("class-1");
+    expect(payload.Notes).toContain("Categoría de proveedor ADM: Servicios profesionales");
     expect(payload.CountryID).toBeUndefined();
     expect(payload.IsRelated).toBe(false);
     expect(payload.CurrencyID).toBe("USD");

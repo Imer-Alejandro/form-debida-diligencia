@@ -10,6 +10,7 @@ interface DepartmentSetting {
   name: string;
   recipient_email: string | null;
   escalation_email: string | null;
+  sla_business_days: number;
   active: boolean;
 }
 
@@ -34,6 +35,7 @@ export function DepartmentReviewSettings({
     name: "",
     recipientEmail: "",
     escalationEmail: "",
+    slaBusinessDays: "3",
   });
   const [holiday, setHoliday] = useState({ holidayDate: "", name: "" });
   const [busy, setBusy] = useState(false);
@@ -69,6 +71,7 @@ export function DepartmentReviewSettings({
         name: draft.name,
         recipientEmail: draft.recipient_email,
         escalationEmail: draft.escalation_email,
+        slaBusinessDays: draft.sla_business_days,
         active: draft.active,
       })
     ) {
@@ -82,8 +85,20 @@ export function DepartmentReviewSettings({
 
   const addDepartment = async (event: FormEvent) => {
     event.preventDefault();
-    const saved = await save({ kind: "department", ...newDepartment });
-    if (saved) setNewDepartment({ id: "", name: "", recipientEmail: "", escalationEmail: "" });
+    const saved = await save({
+      kind: "department",
+      ...newDepartment,
+      slaBusinessDays: Number(newDepartment.slaBusinessDays),
+    });
+    if (saved) {
+      setNewDepartment({
+        id: "",
+        name: "",
+        recipientEmail: "",
+        escalationEmail: "",
+        slaBusinessDays: "3",
+      });
+    }
   };
 
   const addHoliday = async (event: FormEvent) => {
@@ -112,6 +127,7 @@ export function DepartmentReviewSettings({
         {t.settingsTitle}
       </h2>
       <p className="mt-1 text-sm text-slate-500">{t.settingsHelp}</p>
+      <p className="mt-1 text-xs text-slate-500">{t.slaBusinessDaysHelp}</p>
       {message && (
         <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
           {message}
@@ -124,7 +140,7 @@ export function DepartmentReviewSettings({
           return (
             <div
               key={department.id}
-              className="grid gap-3 rounded-xl border border-slate-200 p-3 md:grid-cols-[1fr_1.4fr_1.4fr_auto]"
+              className="grid gap-3 rounded-xl border border-slate-200 p-3 md:grid-cols-[1fr_0.7fr_1.4fr_1.4fr_auto]"
             >
               <div className="flex items-center gap-2">
                 <input
@@ -139,6 +155,18 @@ export function DepartmentReviewSettings({
                   {department.name}
                 </span>
               </div>
+              <Input
+                type="number"
+                min={1}
+                max={30}
+                value={draft.sla_business_days}
+                onChange={(event) =>
+                  update(department, {
+                    sla_business_days: Number(event.target.value),
+                  })
+                }
+                aria-label={`${t.slaBusinessDays}: ${department.name}`}
+              />
               <Input
                 type="text"
                 value={draft.recipient_email ?? ""}
@@ -172,7 +200,7 @@ export function DepartmentReviewSettings({
 
       <form
         onSubmit={(event) => void addDepartment(event)}
-        className="mt-4 grid gap-3 rounded-xl border border-dashed border-slate-300 p-3 md:grid-cols-5"
+        className="mt-4 grid gap-3 rounded-xl border border-dashed border-slate-300 p-3 md:grid-cols-6"
       >
         <Input
           required
@@ -214,6 +242,20 @@ export function DepartmentReviewSettings({
             }))
           }
           placeholder={t.escalationEmail}
+        />
+        <Input
+          type="number"
+          min={1}
+          max={30}
+          required
+          value={newDepartment.slaBusinessDays}
+          onChange={(event) =>
+            setNewDepartment((current) => ({
+              ...current,
+              slaBusinessDays: event.target.value,
+            }))
+          }
+          placeholder={t.slaBusinessDays}
         />
         <Button type="submit" disabled={busy}>{t.addDepartment}</Button>
       </form>
