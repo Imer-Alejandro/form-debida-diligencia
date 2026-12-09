@@ -46,6 +46,7 @@ import { CHECK_RESULT_TONES, statusTone, riskTone } from "./tones";
 import { RiskMatrix } from "./RiskMatrix";
 import { SpecializedHistory } from "./SpecializedHistory";
 import { SupplierPerformancePanel } from "./SupplierPerformancePanel";
+import type { AdmVendorClass } from "@/lib/adm";
 
 type SectionKey =
   | "s1"
@@ -168,6 +169,17 @@ export function SupplierDetail({
   const [evaluation, setEvaluation] = useState<Evaluation>(
     reg.evaluation ?? emptyEvaluation()
   );
+  const [vendorClasses, setVendorClasses] = useState<AdmVendorClass[]>([]);
+  const [vendorClassId, setVendorClassId] = useState(
+    reg.data?.section1?.vendorClassId ?? ""
+  );
+  const [vendorClassName, setVendorClassName] = useState(
+    reg.data?.section1?.vendorClassName ?? ""
+  );
+  const [vendorClassLoading, setVendorClassLoading] = useState(false);
+  const [vendorClassSaving, setVendorClassSaving] = useState(false);
+  const [vendorClassError, setVendorClassError] = useState(false);
+  const [vendorClassSaved, setVendorClassSaved] = useState(false);
   const [tags, setTags] = useState<string[]>(reg.tags ?? []);
   const [tagInput, setTagInput] = useState("");
   const [saving, setSaving] = useState<"eval" | "tags" | null>(null);
@@ -214,12 +226,84 @@ export function SupplierDetail({
     role,
     SUPPLIER_MANAGEMENT_ROLES
   );
+  const canEditVendorCategory = hasAnyRole(role, [
+    ...SUPPLIER_MANAGEMENT_ROLES,
+    "MANAGEMENT",
+  ]);
   const canDeleteSupplier = hasAnyRole(role, ["ADMIN", "MANAGEMENT"]);
   const canPrepareRegistration = hasAnyRole(role, SUPPLIER_MANAGEMENT_ROLES);
   const canConfirmRegistration = canApproveSupplierRegistration(role);
   const pendingFinalApproval = isRegistrationPendingFinalApproval(reg.status);
   const dueDiligenceComplete = isDueDiligenceComplete(evaluation.section12.checks);
   const missingChecks = missingDueDiligenceChecks(evaluation.section12.checks);
+  useEffect(() => {
+    if (!canEditVendorCategory) return;
+    let active = true;
+    const loadVendorClasses = async () => {
+      setVendorClassLoading(true);
+      setVendorClassError(false);
+      try {
+        const response = await fetch("/api/admin/adm/vendor-classes", {
+          cache: "no-store",
+        });
+        const result = (await response.json().catch(() => null)) as {
+          vendorClasses?: AdmVendorClass[];
+        } | null;
+        if (!response.ok || !result?.vendorClasses) {
+          throw new Error("vendor_classes_load_failed");
+        }
+        if (active) setVendorClasses(result.vendorClasses);
+      } catch {
+        if (active) setVendorClassError(true);
+      } finally {
+        if (active) setVendorClassLoading(false);
+      }
+    };
+    void loadVendorClasses();
+    return () => {
+      active = false;
+    };
+  }, [canEditVendorCategory]);
+
+  const saveVendorCategory = async (nextId: string) => {
+    const selected = vendorClasses.find((vendorClass) => vendorClass.id === nextId);
+    if (!selected) {
+      setVendorClassError(true);
+      return;
+    }
+
+    const previousId = vendorClassId;
+    const previousName = vendorClassName;
+    setVendorClassId(selected.id);
+    setVendorClassError(false);
+    setVendorClassSaved(false);
+    setVendorClassSaving(true);
+    try {
+      const response = await fetch("/api/admin/adm/vendor-classes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          registrationId: reg.id,
+          vendorClassId: selected.id,
+        }),
+      });
+      const result = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+      } | null;
+      if (!response.ok || !result?.ok) {
+        throw new Error("vendor_class_save_failed");
+      }
+      setVendorClassName(selected.name);
+      setVendorClassSaved(true);
+      router.refresh();
+    } catch {
+      setVendorClassId(previousId);
+      setVendorClassName(previousName);
+      setVendorClassError(true);
+    } finally {
+      setVendorClassSaving(false);
+    }
+  };
   const pendingDepartmentReviews = departmentReviews.filter(
     (review) => review.status !== "COMPLETED"
   );
@@ -1215,11 +1299,45 @@ export function SupplierDetail({
                       ))}
                     </Select>
                   </Field>
-                  <Field label={t("admin.detail.purchaseCategory")}>
-                    <Input
-                      value={evaluation.section12.purchaseCategory}
-                      onChange={(e) => patchEval((ev) => ({ ...ev, section12: { ...ev.section12, purchaseCategory: e.target.value } }))}
-                    />
+                  <Field label={t("admin.detail.vendorCategory")} required={false}>
+                    {canEditVendorCategory ? (
+                      <Select
+                        value={vendorClassId}
+                        disabled={vendorClassLoading || vendorClassSaving || vendorClasses.length === 0}
+                        onChange={(event) => void saveVendorCategory(event.target.value)}
+                        aria-label={t("admin.detail.vendorCategory")}
+                      >
+                        <option value="">
+                          {vendorClassLoading
+                            ? t("common.loading")
+                            : t("admin.detail.vendorCategorySelect")}
+                        </option>
+                        {vendorClassId &&
+                          vendorClassName &&
+                          !vendorClasses.some((vendorClass) => vendorClass.id === vendorClassId) && (
+                            <option value={vendorClassId}>{vendorClassName}</option>
+                          )}
+                        {vendorClasses.map((vendorClass) => (
+                          <option key={vendorClass.id} value={vendorClass.id}>
+                            {vendorClass.name}
+                          </option>
+                        ))}
+                      </Select>
+                    ) : (
+                      <p className="min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+                        {vendorClassName || vendorClassId || t("admin.detail.vendorCategoryMissing")}
+                      </p>
+                    )}
+                    {vendorClassError && (
+                      <p className="mt-1 text-xs text-danger" role="alert">
+                        {t("admin.detail.vendorCategoryError")}
+                      </p>
+                    )}
+                    {vendorClassSaved && (
+                      <p className="mt-1 text-xs text-emerald-700" role="status">
+                        {t("admin.detail.vendorCategorySaved")}
+                      </p>
+                    )}
                   </Field>
                   <Field label={t("admin.detail.estimatedAnnualAmount")}>
                     <Input

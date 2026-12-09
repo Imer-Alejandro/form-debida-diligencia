@@ -185,6 +185,73 @@ $$;
 revoke all on function public.can_access_supplier_registration(uuid) from public;
 grant execute on function public.can_access_supplier_registration(uuid) to authenticated, service_role;
 
+alter table public.supplier_registrations
+  add column if not exists performance_review_due_at date;
+
+create table if not exists public.supplier_performance_reviews (
+  id uuid primary key default gen_random_uuid(),
+  registration_id uuid not null references public.supplier_registrations(id) on delete cascade,
+  review_type text not null check (review_type in ('FIRST_SERVICE', 'QUARTERLY')),
+  area text,
+  product_service text,
+  purchase_order_no text,
+  service_date date,
+  amount numeric(14,2),
+  period_start date,
+  period_end date,
+  order_count int,
+  total_amount numeric(14,2),
+  areas text[] not null default '{}',
+  weighted_score numeric(5,2),
+  classification text,
+  decision text not null,
+  evaluated_by text not null,
+  reviewed_by text,
+  evaluated_at date not null,
+  payload jsonb not null default '{}'::jsonb,
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  next_review_due_at date
+);
+create index if not exists supplier_performance_reviews_registration_idx
+  on public.supplier_performance_reviews (registration_id, evaluated_at desc);
+create unique index if not exists supplier_performance_first_service_unique_idx
+  on public.supplier_performance_reviews (registration_id)
+  where review_type = 'FIRST_SERVICE';
+create unique index if not exists supplier_performance_quarterly_period_unique_idx
+  on public.supplier_performance_reviews (registration_id, period_start, period_end)
+  where review_type = 'QUARTERLY';
+
+create or replace function public.set_supplier_performance_review_due()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.review_type = 'FIRST_SERVICE' and new.decision = 'RECURRENT' then
+    new.next_review_due_at := (coalesce(new.service_date, new.evaluated_at) + interval '3 months')::date;
+  elsif new.review_type = 'QUARTERLY'
+    and new.decision in ('MAINTAIN_APPROVED', 'MAINTAIN_FOLLOW_UP', 'ACTION_PLAN', 'REDUCE_VOLUME') then
+    new.next_review_due_at := (new.period_end + interval '3 months')::date;
+  else
+    new.next_review_due_at := null;
+  end if;
+
+  update public.supplier_registrations
+     set performance_review_due_at = new.next_review_due_at,
+         updated_at = now()
+   where id = new.registration_id;
+
+  return new;
+end;
+$$;
+drop trigger if exists trg_supplier_performance_review_due
+  on public.supplier_performance_reviews;
+create trigger trg_supplier_performance_review_due
+  before insert on public.supplier_performance_reviews
+  for each row execute function public.set_supplier_performance_review_due();
+
 create or replace function public.business_seconds_between(p_start timestamptz, p_end timestamptz)
 returns integer
 language plpgsql stable security definer
@@ -1002,6 +1069,25 @@ create policy supplier_incidents_update_purchasing on public.supplier_incidents 
   using (public.has_app_role(array['ADMIN', 'PURCHASING']))
   with check (public.has_app_role(array['ADMIN', 'PURCHASING']));
 
+alter table public.supplier_performance_reviews enable row level security;
+drop policy if exists "supplier performance reviews are admin readable"
+  on public.supplier_performance_reviews;
+drop policy if exists supplier_performance_reviews_read_roles
+  on public.supplier_performance_reviews;
+create policy supplier_performance_reviews_read_roles
+  on public.supplier_performance_reviews for select to authenticated
+  using (public.can_access_supplier_registration(registration_id));
+drop policy if exists "supplier performance reviews are admin insertable"
+  on public.supplier_performance_reviews;
+drop policy if exists supplier_performance_reviews_insert_management
+  on public.supplier_performance_reviews;
+create policy supplier_performance_reviews_insert_management
+  on public.supplier_performance_reviews for insert to authenticated
+  with check (public.has_app_role(array['ADMIN', 'PURCHASING']));
+revoke insert, update, delete on public.supplier_performance_reviews
+  from public, anon, authenticated;
+grant select, insert on public.supplier_performance_reviews to authenticated;
+
 drop policy if exists "app_config is admin writable" on public.app_config;
 drop policy if exists app_config_admin_write on public.app_config;
 create policy app_config_admin_write on public.app_config for all to authenticated
@@ -1014,3 +1100,5 @@ grant select on public.app_user_roles, public.review_departments, public.busines
 grant insert, update, delete on public.app_user_roles, public.review_departments,
   public.business_holidays to authenticated;
 grant select on public.approval_exceptions to authenticated;
+
+notify pgrst, 'reload schema';
