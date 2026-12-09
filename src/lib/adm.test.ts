@@ -164,6 +164,40 @@ describe("extractAdmVendors", () => {
       expect(url.searchParams.get("skip")).toBe("1");
     });
 
+    it("loads every 50-category page using ADM's page-number skip", async () => {
+      const firstPage = Array.from({ length: 50 }, (_, index) => ({
+        ID: `class-${index + 1}`,
+        Name: `Categoría ${index + 1}`,
+      }));
+      const secondPage = [
+        { ID: "class-51", Name: "Categoría 51" },
+        { ID: "class-52", Name: "Categoría 52" },
+      ];
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse({ data: firstPage }))
+        .mockResolvedValueOnce(jsonResponse({ data: secondPage }));
+
+      const classes = await fetchAdmVendorClasses(
+        baseConfig,
+        fetchMock as unknown as typeof fetch
+      );
+
+      expect(classes).toHaveLength(52);
+      expect(classes[0]).toEqual({
+        id: "class-1",
+        name: "Categoría 1",
+      });
+      expect(classes[51]).toEqual({
+        id: "class-52",
+        name: "Categoría 52",
+      });
+      const skips = fetchMock.mock.calls.map((call) =>
+        new URL(String((call as unknown[])[0])).searchParams.get("skip")
+      );
+      expect(skips).toEqual(["1", "2"]);
+    });
+
     it("throws when ADM rejects the categories request", async () => {
       const fetchMock = vi.fn(async () => jsonResponse({}, { ok: false, status: 503 }));
       await expect(

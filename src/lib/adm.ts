@@ -58,6 +58,7 @@ const TAX_ID_KEYS = [
   "rnc",
 ];
 const LIST_KEYS = ["data", "Data", "value", "Value", "items", "Items", "result", "Result"];
+const ADM_VENDOR_CLASSES_PAGE_SIZE = 50;
 
 function trim(value: string | undefined): string {
   return (value ?? "").trim();
@@ -197,14 +198,32 @@ export async function fetchAdmVendorClasses(
   config: AdmConfig,
   fetchImpl: AdmFetch = fetch
 ): Promise<AdmVendorClass[]> {
-  const query = buildAdmQuery(config, { skip: "1" });
-  const res = await fetchImpl(`${config.baseUrl}/VendorClasses?${query}`, {
-    method: "GET",
-    headers: admAuthHeaders(config),
-    cache: "no-store",
-  });
-  if (!res.ok) throw new Error(`adm_vendor_classes_${res.status}`);
-  return extractAdmVendorClasses(await res.json());
+  const classes: AdmVendorClass[] = [];
+  const seenIds = new Set<string>();
+
+  for (let skip = 1; ; skip += 1) {
+    const query = buildAdmQuery(config, { skip: String(skip) });
+    const res = await fetchImpl(`${config.baseUrl}/VendorClasses?${query}`, {
+      method: "GET",
+      headers: admAuthHeaders(config),
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`adm_vendor_classes_${res.status}`);
+
+    const page = extractAdmVendorClasses(await res.json());
+    const unseenPage = page.filter((vendorClass) => !seenIds.has(vendorClass.id));
+    for (const vendorClass of unseenPage) {
+      seenIds.add(vendorClass.id);
+      classes.push(vendorClass);
+    }
+
+    if (
+      page.length < ADM_VENDOR_CLASSES_PAGE_SIZE ||
+      unseenPage.length === 0
+    ) {
+      return classes;
+    }
+  }
 }
 
 export async function fetchAdmVendorById(
