@@ -183,19 +183,23 @@ describe("validateSupplierData", () => {
     );
   });
 
-  it("requires withholding information, a special regime choice, and every document note", () => {
+  it("requires withholding information and a special regime choice but allows blank document notes", () => {
     const data = completedData();
     data.section4.withholdings = "";
     data.section4.specialRegime = [];
-    data.section9.documents[0].note = "";
+    data.section9.documents.forEach((document) => {
+      document.note = "";
+    });
 
-    expect(validateSupplierData(data)).toEqual(
-      expect.arrayContaining([
-        { path: "section4.withholdings", code: "required" },
-        { path: "section4.specialRegime", code: "required" },
-        { path: "section9.documents.A.note", code: "required_document_note" },
-      ])
-    );
+    const issues = validateSupplierData(data);
+    expect(issues).toContainEqual({ path: "section4.withholdings", code: "required" });
+    expect(issues).toContainEqual({ path: "section4.specialRegime", code: "required" });
+    expect(
+      issues.some(
+        (issue) =>
+          issue.path.startsWith("section9.documents.") && issue.path.endsWith(".note")
+      )
+    ).toBe(false);
 
     data.section4.withholdings = "N/A";
     data.section4.specialRegime = ["na", "otro"];

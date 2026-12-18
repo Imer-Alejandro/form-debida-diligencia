@@ -1,4 +1,4 @@
-import { documentCatalog, requiredDocumentRefs, type SupplierData } from "@/lib/types";
+import { requiredDocumentRefs, type SupplierData } from "@/lib/types";
 
 export interface SupplierValidationIssue {
   path: string;
@@ -8,7 +8,6 @@ export interface SupplierValidationIssue {
     | "minimum_references"
     | "duplicate_contact"
     | "duplicate_reference"
-    | "required_document_note"
     | "invalid_combination";
 }
 
@@ -214,17 +213,6 @@ export function validateSupplierData(data: SupplierData): SupplierValidationIssu
 
   const s9 = section("section9");
   const documents = values(s9.documents);
-  for (const document of documentCatalog) {
-    const entry = documents.find(
-      (value) => isRecord(value) && value.ref === document.ref
-    );
-    if (!isRecord(entry) || !hasText(entry.note)) {
-      issues.push({
-        path: `section9.documents.${document.ref}.note`,
-        code: "required_document_note",
-      });
-    }
-  }
   const checkedRefs = new Set(
     documents
       .filter((document) => isRecord(document) && document.checked === true)

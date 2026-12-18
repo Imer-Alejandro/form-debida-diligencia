@@ -14,7 +14,6 @@ import { cn } from "@/lib/utils";
 
 interface DocumentsStepProps {
   documents: DocumentIntent[];
-  errors: Record<string, string>;
   profile: {
     providerType: string;
     nationality: string;
@@ -33,7 +32,6 @@ type BusyState = { pct: number; error?: boolean };
 
 export function DocumentsStep({
   documents,
-  errors,
   profile,
   setDocuments,
   token,
@@ -359,26 +357,14 @@ export function DocumentsStep({
                   htmlFor={`document-note-${el.ref}`}
                   className="mb-1 block text-[12px] font-medium text-ink-muted"
                 >
-                  {s9.observation} <span className="text-danger">*</span>
+                  {s9.observation}
                 </label>
                 <input
                   id={`document-note-${el.ref}`}
                   value={el.note}
                   onChange={(e) => noteFor(el.ref, e.target.value)}
-                  required
-                  aria-invalid={Boolean(errors[`s9.note.${el.ref}`])}
-                  className={cn(
-                    "w-full rounded-lg border-0 border-b bg-transparent px-1 py-1.5 text-[13px] text-ink transition-colors placeholder:text-ink-muted/60 focus:outline-none",
-                    errors[`s9.note.${el.ref}`]
-                      ? "border-danger focus:border-danger"
-                      : "border-navy-800/10 focus:border-navy-600"
-                  )}
+                  className="w-full rounded-lg border-0 border-b border-navy-800/10 bg-transparent px-1 py-1.5 text-[13px] text-ink transition-colors placeholder:text-ink-muted/60 focus:border-navy-600 focus:outline-none"
                 />
-                {errors[`s9.note.${el.ref}`] && (
-                  <p role="alert" className="mt-1 text-xs text-danger">
-                    {errors[`s9.note.${el.ref}`]}
-                  </p>
-                )}
               </div>
             </div>
           );

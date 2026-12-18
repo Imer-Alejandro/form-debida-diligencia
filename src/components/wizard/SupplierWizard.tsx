@@ -314,7 +314,6 @@ export function SupplierWizard({
           minimum_references: t("validation.minimumReferences"),
           duplicate_contact: t("validation.duplicateContact"),
           duplicate_reference: t("validation.duplicateReference"),
-          required_document_note: t("validation.documentNoteRequired"),
           invalid_combination: t("validation.specialRegimeExclusive"),
         };
         const message = messageByCode[issue.code];
@@ -334,8 +333,6 @@ export function SupplierWizard({
         if (issue.path === "section4.withholdings") errs["s4.withholdings"] = message;
         if (issue.path === "section4.tss") errs["s4.tss"] = message;
         if (issue.path === "section4.specialRegime") errs["s4.specialRegime"] = message;
-        const documentNote = /^section9\.documents\.([^.]+)\.note$/.exec(issue.path);
-        if (documentNote) errs[`s9.note.${documentNote[1]}`] = message;
         if (issue.path === "section9.documents") {
           const required = requiredDocumentRefs({
             providerType: data.section1.providerType,
@@ -788,7 +785,6 @@ export function SupplierWizard({
             {step === 8 && (
               <DocumentsStep
                 documents={data.section9.documents}
-                errors={errors}
                 profile={{
                   providerType: data.section1.providerType,
                   nationality: data.section1.nationality,

@@ -558,7 +558,7 @@ export const es = {
     document: "Documento",
     appliesTo: "Aplica a",
     annex: "Anexo",
-    observation: "Vencimiento / Observación (obligatorio; escriba No aplica si corresponde)",
+    observation: "Vencimiento / observación (opcional)",
     docDescriptions: {
       A: "Formulario completo, firmado y sellado",
       B: "Copia de cédula o pasaporte del proveedor / representante legal",
@@ -687,7 +687,6 @@ export const es = {
     minimumReferences: "Debe completar al menos dos referencias comerciales.",
     duplicateContact: "Este contacto ya fue agregado. Revise sus datos para evitar duplicados.",
     duplicateReference: "Esta empresa ya aparece en otra referencia. Ingrese una empresa diferente.",
-    documentNoteRequired: "Indique el vencimiento o una observación; escriba No aplica si corresponde.",
     specialRegimeExclusive: "Seleccione No aplica o uno o más regímenes especiales, pero no ambos.",
     fileTooLarge: "El archivo supera el tamaño máximo permitido (50 MB).",
     unsupportedType:

@@ -560,7 +560,7 @@ export const en = {
     document: "Document",
     appliesTo: "Applies to",
     annex: "Attach",
-    observation: "Expiry / Notes (required; enter Not applicable if relevant)",
+    observation: "Expiry / notes (optional)",
     docDescriptions: {
       A: "Completed, signed and stamped form",
       B: "Copy of supplier / legal representative ID or passport",
@@ -689,7 +689,6 @@ export const en = {
     minimumReferences: "Complete at least two commercial references.",
     duplicateContact: "This contact has already been added. Check the details for duplicates.",
     duplicateReference: "This company is already listed as a reference. Enter a different company.",
-    documentNoteRequired: "Enter an expiry date or note; enter Not applicable when relevant.",
     specialRegimeExclusive: "Select Not applicable or one or more special regimes, but not both.",
     fileTooLarge: "The file exceeds the maximum allowed size (50 MB).",
     unsupportedType:
