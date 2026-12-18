@@ -685,8 +685,6 @@ export const es = {
     mustAgree: "Debe marcar la confirmación de firma.",
     invalidEmail: "Correo electrónico no válido.",
     minimumReferences: "Debe completar al menos dos referencias comerciales.",
-    accountHolderMismatch: "El titular de la cuenta debe coincidir con la razón social / nombre completo.",
-    accountHolderIdMismatch: "El RNC o cédula del titular debe coincidir con el RNC o cédula del proveedor.",
     duplicateContact: "Este contacto ya fue agregado. Revise sus datos para evitar duplicados.",
     duplicateReference: "Esta empresa ya aparece en otra referencia. Ingrese una empresa diferente.",
     documentNoteRequired: "Indique el vencimiento o una observación; escriba No aplica si corresponde.",

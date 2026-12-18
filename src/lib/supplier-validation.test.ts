@@ -40,7 +40,7 @@ function completedData() {
   };
   data.section4.taxReceipts = ["ncf"];
   data.section4.taxCondition = "aldia";
-  data.section4.tss = [];
+  data.section4.tss = ["na"];
   data.section4.withholdings = "No aplica";
   data.section4.specialRegime = ["na"];
   data.section5 = {
@@ -51,7 +51,7 @@ function completedData() {
     accountType: ["corriente"],
     currency: "DOP",
     accountNumber: "123456",
-    swift: "N/A",
+    swift: "",
     paymentTerms: ["contado"],
     offersCredit: "no",
   };
@@ -143,20 +143,24 @@ describe("validateSupplierData", () => {
     });
   });
 
-  it("requires the bank account holder name and ID to match the supplier", () => {
+  it("allows a bank account held by a person or entity other than the supplier", () => {
     const data = completedData();
-    data.section5.accountHolder = "Otra Empresa SRL";
-    data.section5.accountHolderId = "131234568";
+    data.section5.accountHolder = "Ana Perez";
+    data.section5.accountHolderId = "00112345678";
+    expect(validateSupplierData(data)).toEqual([]);
+  });
 
-    expect(validateSupplierData(data)).toEqual(
-      expect.arrayContaining([
-        { path: "section5.accountHolder", code: "mismatched_account_holder" },
-        { path: "section5.accountHolderId", code: "mismatched_account_holder_id" },
-      ])
-    );
+  it("does not require a SWIFT, ABA, or IBAN code", () => {
+    const data = completedData();
+    data.section5.swift = "";
+    expect(validateSupplierData(data)).toEqual([]);
+  });
 
-    data.section5.accountHolder = " proveedor srl ";
-    data.section5.accountHolderId = "131-234-567";
+  it("allows the website and brand fields to be left blank", () => {
+    const data = completedData();
+    data.section1.website = "";
+    data.section6.brands = "";
+
     expect(validateSupplierData(data)).toEqual([]);
   });
 
@@ -198,6 +202,25 @@ describe("validateSupplierData", () => {
     expect(validateSupplierData(data)).toContainEqual({
       path: "section4.specialRegime",
       code: "invalid_combination",
+    });
+  });
+
+  it("requires a TSS status, including an explicit not-applicable answer", () => {
+    const data = completedData();
+    data.section4.tss = [];
+
+    expect(validateSupplierData(data)).toContainEqual({
+      path: "section4.tss",
+      code: "required",
+    });
+
+    data.section4.tss = ["na"];
+    expect(validateSupplierData(data)).toEqual([]);
+
+    data.section4.tss = ["na", "aldia"];
+    expect(validateSupplierData(data)).toContainEqual({
+      path: "section4.tss",
+      code: "required",
     });
   });
 

@@ -162,8 +162,10 @@ Definido en `src/lib/types.ts` (`Evaluation` / `emptyEvaluation()`):
 `get_alert_candidates`, `save_supplier_evaluation`, `get_internal_access_for_token`,
 `submit_internal_response`, `get_portal_status`.
 
-**RLS:** lectura/escritura por token de invitación para proveedores; lectura/escritura
-solo para administradores en el resto. `app_config` es pública de lectura.
+**RLS:** el proveedor accede a su registro por token de invitación. El acceso interno depende del
+rol: Compras/Gerencia y lectores autorizados consultan los registros permitidos; cada encargado
+departamental solo accede a los casos de su área y su expediente relacionado, y las transiciones
+se ejecutan mediante RPC con autorización por rol. `app_config` es pública de lectura.
 
 ---
 
@@ -189,9 +191,14 @@ solo para administradores en el resto. `app_config` es pública de lectura.
 | **Tecnología** | Categoría tecnología ≥ Medio (2) |
 
 - `requiresEscalation` = ALTO o cualquier trigger activo.
-- **Compras gestiona TODO el proceso**: los demás departamentos no influyen ni reciben correo.
-  Un trigger deja el área especializada en `PENDIENTE`; Compras debe cerrarla
-  (`APROBADA` / `CON_OBSERVACIONES`). Ver `specializedForTriggers` / `isSpecializationComplete`
+- Los triggers crean revisiones departamentales para Finanzas, Legal o Tecnología. Compras
+  también puede solicitar otras áreas activas con un motivo. Los encargados asignados por área
+  confirman recepción, evalúan criterios y dejan una recomendación; la aprobación final queda
+  bloqueada hasta completar las revisiones requeridas. Los destinatarios, áreas y SLA se
+  administran en `/admin/reviews` y se aplican mediante `supabase/security-sla.sql`.
+- Las validaciones especializadas siguen siendo responsabilidad de Compras: un trigger deja el
+  área correspondiente en `PENDIENTE`, que Compras debe cerrar (`APROBADA` /
+  `CON_OBSERVACIONES`). Ver `specializedForTriggers` / `isSpecializationComplete`
   (`src/lib/process.ts`).
 
 ### 5.3 Rechazo automático

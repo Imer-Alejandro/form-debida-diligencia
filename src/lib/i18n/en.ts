@@ -687,8 +687,6 @@ export const en = {
     mustAgree: "You must check the signature confirmation.",
     invalidEmail: "Invalid e-mail address.",
     minimumReferences: "Complete at least two commercial references.",
-    accountHolderMismatch: "The account holder must match the legal name / full name.",
-    accountHolderIdMismatch: "The account holder's Tax ID or ID number must match the supplier's.",
     duplicateContact: "This contact has already been added. Check the details for duplicates.",
     duplicateReference: "This company is already listed as a reference. Enter a different company.",
     documentNoteRequired: "Enter an expiry date or note; enter Not applicable when relevant.",

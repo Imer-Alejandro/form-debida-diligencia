@@ -268,7 +268,7 @@ export function Section1({
       </div>
       <div>
         <span className="mb-1.5 block text-[13px] font-medium text-ink">
-          {t("s1.isContractor")} <span className="text-danger">*</span> <span className="text-danger">*</span>
+          {t("s1.isContractor")} <span className="text-danger">*</span>
         </span>
         <YesNoOptions
           options={[
@@ -370,7 +370,7 @@ export function Section1({
         <Field label={t("s1.phoneEmail")}>
           <Input value={data.section1.phoneEmail} onChange={(e) => put("phoneEmail", e.target.value)} />
         </Field>
-        <Field label={t("s1.website")}>
+        <Field label={t("s1.website")} required={false}>
           <Input value={data.section1.website} onChange={(e) => put("website", e.target.value)} />
         </Field>
       </Row>
@@ -659,6 +659,27 @@ export function Section4({ data, set, errors }: SectionProps) {
           ))}
         </Select>
       </Field>
+      <div>
+        <span className="mb-2 block text-[13px] font-medium text-ink">
+          {s4.tss} <span className="text-danger">*</span>
+        </span>
+        <ChoiceGrid
+          options={["aldia", "noEmpleados", "na", "pendiente"]}
+          optionLabels={s4.tssOptions}
+          selected={data.section4.tss}
+          onToggle={(value) =>
+            set((current) => ({
+              ...current,
+              section4: { ...current.section4, tss: value ? [value] : [] },
+            }))
+          }
+        />
+        {errors["s4.tss"] && (
+          <span role="alert" className="mt-1 block text-xs text-danger">
+            {errors["s4.tss"]}
+          </span>
+        )}
+      </div>
       <Field label={s4.withholdings} error={errors["s4.withholdings"]}>
         <Input value={data.section4.withholdings} onChange={(e) => put("withholdings", e.target.value)} />
       </Field>
@@ -761,7 +782,7 @@ export function Section5({ data, set, errors }: SectionProps) {
         <Field label={s5.accountNumber}>
           <Input value={data.section5.accountNumber} onChange={(e) => put("accountNumber", e.target.value)} />
         </Field>
-        <Field label={s5.swift}>
+        <Field label={s5.swift} required={false}>
           <Input value={data.section5.swift} onChange={(e) => put("swift", e.target.value)} />
         </Field>
       </Row>
@@ -1019,7 +1040,7 @@ export function Section6({
           </div>
         </div>
       )}
-      <Field label={s6.brands}>
+      <Field label={s6.brands} required={false}>
         <Input value={data.section6.brands} onChange={(e) => put("brands", e.target.value)} />
       </Field>
     </div>

@@ -312,8 +312,6 @@ export function SupplierWizard({
           required: t("validation.requiredField"),
           invalid_email: t("validation.invalidEmail"),
           minimum_references: t("validation.minimumReferences"),
-          mismatched_account_holder: t("validation.accountHolderMismatch"),
-          mismatched_account_holder_id: t("validation.accountHolderIdMismatch"),
           duplicate_contact: t("validation.duplicateContact"),
           duplicate_reference: t("validation.duplicateReference"),
           required_document_note: t("validation.documentNoteRequired"),
@@ -334,6 +332,7 @@ export function SupplierWizard({
         if (issue.path === "section5.accountHolder") errs["s5.accountHolder"] = message;
         if (issue.path === "section5.accountHolderId") errs["s5.accountHolderId"] = message;
         if (issue.path === "section4.withholdings") errs["s4.withholdings"] = message;
+        if (issue.path === "section4.tss") errs["s4.tss"] = message;
         if (issue.path === "section4.specialRegime") errs["s4.specialRegime"] = message;
         const documentNote = /^section9\.documents\.([^.]+)\.note$/.exec(issue.path);
         if (documentNote) errs[`s9.note.${documentNote[1]}`] = message;

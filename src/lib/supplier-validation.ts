@@ -6,8 +6,6 @@ export interface SupplierValidationIssue {
     | "required"
     | "invalid_email"
     | "minimum_references"
-    | "mismatched_account_holder"
-    | "mismatched_account_holder_id"
     | "duplicate_contact"
     | "duplicate_reference"
     | "required_document_note"
@@ -72,7 +70,6 @@ export function validateSupplierData(data: SupplierData): SupplierValidationIssu
     "legalAddress",
     "provinceCountry",
     "phoneEmail",
-    "website",
     "mainEconomicActivity",
     "goodsServices",
     "vendorClassId",
@@ -137,6 +134,14 @@ export function validateSupplierData(data: SupplierData): SupplierValidationIssu
   const s4 = section("section4");
   requiredList("section4.taxReceipts", s4.taxReceipts, ["ncf", "ecf", "na"]);
   requiredChoice("section4.taxCondition", s4.taxCondition, ["aldia", "acuerdo", "pendiente"]);
+  const tssStatuses = values(s4.tss);
+  if (
+    tssStatuses.length !== 1 ||
+    typeof tssStatuses[0] !== "string" ||
+    !["aldia", "noEmpleados", "na", "pendiente"].includes(tssStatuses[0])
+  ) {
+    issues.push({ path: "section4.tss", code: "required" });
+  }
   required("section4.withholdings", s4.withholdings);
   requiredList(
     "section4.specialRegime",
@@ -151,22 +156,8 @@ export function validateSupplierData(data: SupplierData): SupplierValidationIssu
   }
 
   const s5 = section("section5");
-  for (const key of ["bank", "accountHolder", "accountHolderId", "accountNumber", "swift"]) {
+  for (const key of ["bank", "accountHolder", "accountHolderId", "accountNumber"]) {
     required(`section5.${key}`, s5[key]);
-  }
-  if (
-    hasText(s1.legalName) &&
-    hasText(s5.accountHolder) &&
-    normalizeIdentity(s1.legalName) !== normalizeIdentity(s5.accountHolder)
-  ) {
-    issues.push({ path: "section5.accountHolder", code: "mismatched_account_holder" });
-  }
-  if (
-    hasText(s1.taxId) &&
-    hasText(s5.accountHolderId) &&
-    normalizeIdentifier(s1.taxId) !== normalizeIdentifier(s5.accountHolderId)
-  ) {
-    issues.push({ path: "section5.accountHolderId", code: "mismatched_account_holder_id" });
   }
   requiredList("section5.accountType", s5.accountType, ["corriente", "ahorros"]);
   requiredChoice("section5.currency", s5.currency, ["DOP", "USD", "EUR", "otra"]);
@@ -184,7 +175,7 @@ export function validateSupplierData(data: SupplierData): SupplierValidationIssu
   }
 
   const s6 = section("section6");
-  for (const key of ["yearsExperience", "supplyCapacity", "avgDeliveryTime", "warrantyPolicy", "brands"]) {
+  for (const key of ["yearsExperience", "supplyCapacity", "avgDeliveryTime", "warrantyPolicy"]) {
     required(`section6.${key}`, s6[key]);
   }
   requiredList("section6.coverage", s6.coverage, ["local", "nacional", "internacional"]);
